@@ -15,13 +15,14 @@ Neo already ships Docmost (sign-in through tinyauth, MCP server, spaces sync). T
 | [0002](docmost/patches/0002-Search-suggestions-members-only-find-people-and-grou.patch) | @-mentions and the other people/group pickers show members only themselves, the people of the spaces they are in, their own groups and the groups of those spaces. Upstream returns every user's name and email to anyone who types a letter. |
 | [0003](docmost/patches/0003-Settings-hide-Members-and-Groups-from-members.patch) | The settings sidebar hides Members and Groups from members. |
 | [0004](docmost/patches/0004-Settings-link-to-the-source-of-this-build-AGPL-3.0-s.patch) | Settings shows a "Source code (AGPL-3.0)" link to this repository, as AGPL-3.0 section 13 requires for a modified version. |
+| [0005](docmost/patches/0005-UI-hide-features-this-build-does-not-include.patch) | Menu entries, buttons and settings for features this build does not include are left out, instead of showing disabled with "Not part of this open-source build". |
 
 So a member sees whoever shares a space with them, and nobody else. Two consequences:
 
 - Everyone who signs in joins the default **Everyone** group, which is a member of the **General** space, so by default everyone shares General and sees each other. Remove "Everyone" from General (Settings → Spaces → General → Members) if members should not see each other there.
 - Neo makes workspace admins members of every space, so every member sees the admins.
 
-Docmost's paid features (SSO providers, MFA, API keys, AI, templates, page permissions, audit logs, …) are not part of this build; their menu entries show as unavailable. Sign-in through Neo's tinyauth bridge is not affected.
+Docmost's paid features (SSO providers, MFA, API keys, AI, templates, page permissions, audit logs, …) are not part of this build; patch 0005 leaves their menu entries and buttons out. Sign-in through Neo's tinyauth bridge is not affected.
 
 ## Use it on a Neo server
 
@@ -40,15 +41,15 @@ enabled = true
 
 Then update and activate (`neo update`, `neo activate`, or the buttons in the web UI).
 
-What the server does (`docmost-agpl-image`, a Neo setup unit attached to `docker-docmost`):
+Docmost is compiled by Nix ([`docmost/package.nix`](docmost/package.nix)) as part of the system, so it happens when the system is built (`neo update` / `neo build`), not when it is activated. A build that fails stops the update before anything changes. The build needs a few GB of RAM and some minutes the first time; the npm packages are fetched by a fixed-output derivation pinned in [`docmost/pnpm-deps.hash`](docmost/pnpm-deps.hash).
 
-1. If the image for this exact source (`localhost/docmost-agpl:<version>-<source hash>`) does not exist yet, it builds it with Docmost's own Dockerfile. This needs internet (base images, npm packages), a few GB of RAM and a few minutes.
-2. It moves `localhost/docmost-agpl:current`, the tag the Docmost container runs, to that image and restarts Docmost.
-3. It removes older builds.
+On activation, `docmost-agpl-image` (a oneshot before `docker-docmost`) only loads the finished image into Docker as `docmost-agpl:<nix hash>`, which the Docmost container runs, and removes older ones. Switching an existing Docmost to this build keeps all data: the database migrations are the same.
 
-A failed build changes nothing: Docmost keeps running the previous image, the unit shows as failed in the web UI and retries up to four times, 15 minutes apart. Only the very first build has no previous image, so Docmost is unreachable until it finishes. Switching an existing Docmost to this build keeps all data: the database migrations are the same.
+Neo's image updater still tries to pull `docmost-agpl:<nix hash>`; that fails harmlessly (no registry has it), so it never restarts Docmost. New Docmost versions come with new commits of this plugin instead (next sections).
 
-Neo's image updater keeps trying to pull `localhost/docmost-agpl:current`; that fails harmlessly (there is no registry at `localhost`), so it never restarts Docmost. New Docmost versions come with new commits of this plugin instead (next section).
+## Versions
+
+Docmost shows its version as `<upstream>+syntelis.<ours>`, for example `0.97.0+syntelis.0.0.1`. The first part is the Docmost release, the second our own version from [`docmost/syntelis-version`](docmost/syntelis-version), raised with every release of this repository (tagged `v0.97.0+syntelis.0.0.1`). Docmost's "new update" hint compares only the first part.
 
 ## Updating Docmost
 
@@ -57,10 +58,12 @@ GitHub only marks stable releases with tags, and a flake input cannot follow "th
 ```bash
 nix run .#update            # latest stable release (or: nix run .#update -- v0.98.0)
 nix run .#test              # build the image, run the API tests on localhost
-git commit -am "Docmost vX.Y.Z" && git push
+# raise docmost/syntelis-version, commit, tag v<version>, push
 ```
 
-`update` rewrites the tag in `modules/inputs.nix`, regenerates `flake.nix`, relocks the `docmost` input and builds `.#source`. That build removes the enterprise code and applies every patch without fuzz, so it fails right there if a patch no longer fits or upstream added enterprise code somewhere new.
+In Claude Code, the `/release` skill ([`.claude/skills/release`](.claude/skills/release/SKILL.md)) does all of it, including fixing patches that no longer apply.
+
+`update` rewrites the tag in `modules/inputs.nix`, regenerates `flake.nix`, relocks the `docmost` input, builds `.#source` and recomputes `docmost/pnpm-deps.hash` (`nix run .#pnpm-hash`). That build removes the enterprise code and applies every patch without fuzz, so it fails right there if a patch no longer fits or upstream added enterprise code somewhere new.
 
 Servers pick up the pushed commit with their normal Neo update: `neo update` runs `nix flake update` on the server's config, which moves the plugin to its latest commit, and the next activation builds the new release. Neo does not update this plugin's Docmost on its own beyond that; a scheduled job that runs `nix run .#update` and `nix run .#test` and pushes on success would make it fully automatic.
 
@@ -89,8 +92,11 @@ Same flow: clone Docmost at the pinned tag (`grep docmost/docmost modules/inputs
 | Command | What it does |
 |---------|--------------|
 | `nix build .#source` | Docmost's AGPL source with the stand-ins and patches; the quick test that everything still applies |
-| `nix run .#test` | Builds the image from `.#source` and runs [`tests/members.py`](tests/members.py) against it with throwaway Postgres and Redis containers on `127.0.0.1:3999` (`TEST_PORT` to change, `TEST_KEEP=1` to leave it running) |
-| `nix run .#update` | Moves to the latest stable Docmost release and builds `.#source` |
+| `nix build .#docmost` | Docmost built from `.#source` with Nix |
+| `nix build .#image` | The OCI image, as a script that streams it (`$(nix build .#image --print-out-paths) \| docker load`) |
+| `nix run .#pnpm-hash` | Recomputes `docmost/pnpm-deps.hash` after `pnpm-lock.yaml` changed |
+| `nix run .#test` | Builds the image with Nix, loads it and runs [`tests/members.py`](tests/members.py) against it with throwaway Postgres and Redis containers on `127.0.0.1:3999` (`TEST_PORT` to change, `TEST_KEEP=1` to leave it running) |
+| `nix run .#update` | Moves to the latest stable Docmost release, builds `.#source`, updates the pnpm hash |
 | `nix flake check` | `.#source` plus Neo's plugin checks |
 | `nix fmt` | Formats the Nix files |
 
@@ -98,12 +104,16 @@ Running the tests against the official image (`python3 tests/members.py docmost/
 
 | Path | Role |
 |------|------|
-| `docmost/source.nix` | Upstream release → enterprise code removed → stand-ins → patches |
+| `docmost/source.nix` | Upstream release → enterprise code removed → stand-ins → patches → version stamp |
+| `docmost/package.nix` | Docmost built with Nix, and the OCI image |
+| `docmost/syntelis-version` | Our version (the part after `+syntelis.`) |
+| `docmost/pnpm-deps.hash` | Hash of the npm packages in `pnpm-lock.yaml` |
 | `docmost/patches/` | Our changes to Docmost, applied in order |
 | `docmost/agpl/client-ee/` | AGPL stand-ins for the web app's enterprise modules |
 | `docmost/agpl/base-formula/` | Empty AGPL stand-in for the enterprise `@docmost/base-formula` package |
-| `modules/services/docmost-agpl/` | The Neo service: options and the image build unit |
-| `modules/packages.nix` | `source`, `update`, `test` |
+| `modules/services/docmost-agpl/` | The Neo service: options and the unit that loads the image |
+| `modules/packages.nix` | `source`, `docmost`, `image`, `update`, `pnpm-hash`, `test` |
+| `.claude/skills/release/` | The release procedure for Claude Code |
 | `tests/members.py` | API tests |
 
 ## Licensing

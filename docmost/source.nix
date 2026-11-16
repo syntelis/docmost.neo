@@ -10,6 +10,10 @@
 # 3. A guard fails the build if any file still carries the Enterprise License.
 # 4. ./patches are applied in order, without fuzz, so a patch whose context
 #    changed upstream fails here instead of landing in the wrong place.
+# 5. The version becomes <upstream>+syntelis.<./syntelis-version> in the root,
+#    server and client package.json, so Docmost's settings show which build
+#    runs. Semver ignores the "+..." part, so the update hint still compares
+#    against upstream releases.
 #
 # Building this derivation is the quick test that the patches still apply:
 #   nix build .#source
@@ -17,11 +21,13 @@
   pkgs,
   src,
 }: let
-  version = (builtins.fromJSON (builtins.readFile "${src}/package.json")).version;
+  upstreamVersion = (builtins.fromJSON (builtins.readFile "${src}/package.json")).version;
+  syntelisVersion = pkgs.lib.trim (builtins.readFile ./syntelis-version);
+  version = "${upstreamVersion}+syntelis.${syntelisVersion}";
 in
   pkgs.runCommand "docmost-agpl-source-${version}" {
-    nativeBuildInputs = [pkgs.patch];
-    passthru = {inherit version;};
+    nativeBuildInputs = [pkgs.patch pkgs.jq];
+    passthru = {inherit version upstreamVersion syntelisVersion;};
   } ''
     cp -r ${src} $out
     chmod -R u+w $out
@@ -47,4 +53,9 @@ in
       fi
     done
     find . -name '*.orig' -delete
+
+    for f in package.json apps/server/package.json apps/client/package.json; do
+      jq --arg v ${pkgs.lib.escapeShellArg version} '.version = $v' "$f" > "$f.new"
+      mv "$f.new" "$f"
+    done
   ''

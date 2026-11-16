@@ -1,0 +1,931 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Damian Moser <damian.d.moser@gmail.com>
+Subject: [PATCH 5/5] UI: hide features this build does not include
+
+Menu entries, buttons and settings for features this build leaves out
+were shown disabled with a "Not part of this open-source build" tooltip.
+They are now left out. Behaviour is unchanged where a feature is
+available.
+---
+ .../src/components/common/export-modal.tsx    | 26 +++--
+ .../layouts/global/global-sidebar.tsx         | 59 ++++-------
+ .../components/settings/settings-sidebar.tsx  | 39 +-------
+ .../comment/components/comment-menu.tsx       | 40 +++-----
+ .../groups/more-inserts-group.tsx             | 60 +++---------
+ .../components/slash-menu/command-list.tsx    | 50 ++++------
+ .../components/integration-row.tsx            | 24 +++--
+ .../page/components/page-import-modal.tsx     | 97 ++++++++-----------
+ .../components/appearance-settings.tsx        | 82 ++++++++--------
+ .../components/sidebar/space-sidebar.tsx      | 23 ++---
+ 10 files changed, 178 insertions(+), 322 deletions(-)
+
+diff --git a/apps/client/src/components/common/export-modal.tsx b/apps/client/src/components/common/export-modal.tsx
+index bbd58b6..f8510e1 100644
+--- a/apps/client/src/components/common/export-modal.tsx
++++ b/apps/client/src/components/common/export-modal.tsx
+@@ -6,7 +6,6 @@ import {
+   Select,
+   Switch,
+   Divider,
+-  Tooltip,
+   Badge,
+ } from "@mantine/core";
+ import {
+@@ -20,7 +19,6 @@ import { exportSpace } from "@/features/space/services/space-service";
+ import { useTranslation } from "react-i18next";
+ import { Feature } from "@/ee/features";
+ import { useHasFeature } from "@/ee/hooks/use-feature";
+-import { useUpgradeLabel } from "@/ee/hooks/use-upgrade-label";
+ 
+ interface ExportModalProps {
+   id: string;
+@@ -40,7 +38,6 @@ export default function ExportModal({
+   const [includeAttachments, setIncludeAttachments] = useState<boolean>(false);
+   const [isExporting, setIsExporting] = useState<boolean>(false);
+   const { t } = useTranslation();
+-  const upgradeLabel = useUpgradeLabel();
+   const isDocx = format === ExportFormat.Docx;
+   const docxEntitled = useHasFeature(Feature.DOCX_EXPORT);
+   const blockedByLicense = isDocx && !docxEntitled;
+@@ -164,16 +161,14 @@ export default function ExportModal({
+             <Button onClick={onClose} variant="default">
+               {t("Cancel")}
+             </Button>
+-            <Tooltip label={upgradeLabel} disabled={!blockedByLicense} withArrow>
+-              <Button
+-                onClick={handleExport}
+-                loading={isExporting}
+-                disabled={blockedByLicense}
+-                data-disabled={blockedByLicense || undefined}
+-              >
+-                {t("Export")}
+-              </Button>
+-            </Tooltip>
++            <Button
++              onClick={handleExport}
++              loading={isExporting}
++              disabled={blockedByLicense}
++              data-disabled={blockedByLicense || undefined}
++            >
++              {t("Export")}
++            </Button>
+           </Group>
+         </Modal.Body>
+       </Modal.Content>
+@@ -198,8 +193,9 @@ function ExportFormatSelection({
+   const data = [
+     { value: "markdown", label: "Markdown" },
+     { value: "html", label: "HTML" },
+-    ...(includeDocx
+-      ? [{ value: "docx", label: "Word (.docx)", disabled: !docxEntitled }]
++    // Word export is left out when this build does not include it.
++    ...(includeDocx && docxEntitled
++      ? [{ value: "docx", label: "Word (.docx)" }]
+       : []),
+   ];
+ 
+diff --git a/apps/client/src/components/layouts/global/global-sidebar.tsx b/apps/client/src/components/layouts/global/global-sidebar.tsx
+index 5ec322a..2bde734 100644
+--- a/apps/client/src/components/layouts/global/global-sidebar.tsx
++++ b/apps/client/src/components/layouts/global/global-sidebar.tsx
+@@ -1,5 +1,5 @@
+ import { useEffect, useState } from "react";
+-import { ScrollArea, Text, Divider, Modal, UnstyledButton, Tooltip } from "@mantine/core";
++import { ScrollArea, Text, Divider, Modal, UnstyledButton } from "@mantine/core";
+ import {
+   IconHome,
+   IconClock,
+@@ -23,7 +23,6 @@ import { CustomAvatar } from "@/components/ui/custom-avatar";
+ import { AvatarIconType } from "@/features/attachments/types/attachment.types";
+ import { useHasFeature } from "@/ee/hooks/use-feature";
+ import { Feature } from "@/ee/features";
+-import { useUpgradeLabel } from "@/ee/hooks/use-upgrade-label";
+ 
+ export default function GlobalSidebar() {
+   const { t } = useTranslation();
+@@ -32,17 +31,14 @@ export default function GlobalSidebar() {
+   const [mobileSidebarOpened] = useAtom(mobileSidebarAtom);
+   const toggleMobileSidebar = useToggleSidebar(mobileSidebarAtom);
+   const hasTemplates = useHasFeature(Feature.TEMPLATES);
+-  const upgradeLabel = useUpgradeLabel();
+   const mainNavItems = [
+     { label: "Home", icon: IconHome, path: "/home" },
+     { label: "Favorites", icon: IconStar, path: "/favorites" },
+     { label: "Spaces", icon: IconLayoutGrid, path: "/spaces" },
+-    {
+-      label: "Templates",
+-      icon: IconTemplate,
+-      path: "/templates",
+-      disabled: !hasTemplates,
+-    },
++    // Left out when this build does not include templates.
++    ...(hasTemplates
++      ? [{ label: "Templates", icon: IconTemplate, path: "/templates" }]
++      : []),
+   ];
+   const { data: favoriteSpacesData, isPending: isFavoritesPending } = useFavoritesQuery("space");
+   const favoriteSpaces = favoriteSpacesData?.pages.flatMap((p) => p.items) ?? [];
+@@ -69,38 +65,19 @@ export default function GlobalSidebar() {
+     <div className={classes.navbar}>
+       <ScrollArea w="100%" style={{ flex: 1 }}>
+         <div className={classes.section}>
+-          {mainNavItems.map((item) =>
+-            item.disabled ? (
+-              <Tooltip
+-                key={item.label}
+-                label={upgradeLabel}
+-                position="right"
+-                withArrow
+-              >
+-                <UnstyledButton
+-                  className={classes.link}
+-                  data-disabled
+-                  aria-disabled="true"
+-                  tabIndex={-1}
+-                >
+-                  <item.icon className={classes.linkIcon} stroke={2} />
+-                  <span>{t(item.label)}</span>
+-                </UnstyledButton>
+-              </Tooltip>
+-            ) : (
+-              <Link
+-                key={item.label}
+-                className={classes.link}
+-                data-active={active === item.path || undefined}
+-                aria-current={active === item.path ? "page" : undefined}
+-                to={item.path}
+-                onClick={handleNavClick}
+-              >
+-                <item.icon className={classes.linkIcon} stroke={2} />
+-                <span>{t(item.label)}</span>
+-              </Link>
+-            ),
+-          )}
++          {mainNavItems.map((item) => (
++            <Link
++              key={item.label}
++              className={classes.link}
++              data-active={active === item.path || undefined}
++              aria-current={active === item.path ? "page" : undefined}
++              to={item.path}
++              onClick={handleNavClick}
++            >
++              <item.icon className={classes.linkIcon} stroke={2} />
++              <span>{t(item.label)}</span>
++            </Link>
++          ))}
+         </div>
+ 
+         <Divider my="xs" />
+diff --git a/apps/client/src/components/settings/settings-sidebar.tsx b/apps/client/src/components/settings/settings-sidebar.tsx
+index ccb1011..d68b2f7 100644
+--- a/apps/client/src/components/settings/settings-sidebar.tsx
++++ b/apps/client/src/components/settings/settings-sidebar.tsx
+@@ -1,5 +1,5 @@
+ import React, { useEffect, useState } from "react";
+-import { Group, Text, ScrollArea, ActionIcon, Tooltip } from "@mantine/core";
++import { Group, Text, ScrollArea, ActionIcon } from "@mantine/core";
+ import {
+   IconUser,
+   IconSettings,
+@@ -25,7 +25,6 @@ import useUserRole from "@/hooks/use-user-role.tsx";
+ import { useAtom } from "jotai";
+ import { entitlementAtom } from "@/ee/entitlement/entitlement-atom";
+ import { Feature } from "@/ee/features";
+-import { useUpgradeLabel } from "@/ee/hooks/use-upgrade-label";
+ import {
+   prefetchApiKeyManagement,
+   prefetchApiKeys,
+@@ -172,7 +171,6 @@ export default function SettingsSidebar() {
+   const { goBack } = useSettingsNavigation();
+   const { isAdmin, isOwner } = useUserRole();
+   const [entitlements] = useAtom(entitlementAtom);
+-  const upgradeLabel = useUpgradeLabel();
+   const [mobileSidebarOpened] = useAtom(mobileSidebarAtom);
+   const toggleMobileSidebar = useToggleSidebar(mobileSidebarAtom);
+ 
+@@ -193,14 +191,11 @@ export default function SettingsSidebar() {
+     if (item.requiresInstalledIntegration && !installedIntegrations?.length) {
+       return false;
+     }
++    // Features this build does not include are left out, not shown disabled.
++    if (item.feature && !hasFeature(item.feature)) return false;
+     return true;
+   };
+ 
+-  const isItemDisabled = (item: DataItem) => {
+-    if (!item.feature) return false;
+-    return !hasFeature(item.feature);
+-  };
+-
+   const menuItems = groupedData.map((group) => {
+     if (group.heading === "System" && (!isAdmin || isCloud())) {
+       return null;
+@@ -260,34 +255,6 @@ export default function SettingsSidebar() {
+               break;
+           }
+ 
+-          const isDisabled = isItemDisabled(item);
+-
+-          if (isDisabled) {
+-            return (
+-              <Tooltip
+-                key={item.label}
+-                label={upgradeLabel}
+-                position="right"
+-                withArrow
+-              >
+-                <span
+-                  className={classes.link}
+-                  data-disabled
+-                  role="link"
+-                  aria-disabled="true"
+-                  tabIndex={0}
+-                  style={{
+-                    opacity: 0.5,
+-                    cursor: "not-allowed",
+-                  }}
+-                >
+-                  <item.icon className={classes.linkIcon} stroke={2} />
+-                  <span>{t(item.label)}</span>
+-                </span>
+-              </Tooltip>
+-            );
+-          }
+-
+           return (
+             <Link
+               onMouseEnter={prefetchHandler}
+diff --git a/apps/client/src/features/comment/components/comment-menu.tsx b/apps/client/src/features/comment/components/comment-menu.tsx
+index eac2c36..36c50b8 100644
+--- a/apps/client/src/features/comment/components/comment-menu.tsx
++++ b/apps/client/src/features/comment/components/comment-menu.tsx
+@@ -1,4 +1,4 @@
+-import { ActionIcon, Menu, Tooltip } from "@mantine/core";
++import { ActionIcon, Menu } from "@mantine/core";
+ import {
+   IconDots,
+   IconEdit,
+@@ -12,7 +12,6 @@ import { notifications } from "@mantine/notifications";
+ import { useTranslation } from "react-i18next";
+ import { useHasFeature } from "@/ee/hooks/use-feature";
+ import { Feature } from "@/ee/features";
+-import { useUpgradeLabel } from "@/ee/hooks/use-upgrade-label";
+ import { useClipboard } from "@/hooks/use-clipboard";
+ import { getAppUrl } from "@/lib/config";
+ 
+@@ -39,7 +38,6 @@ function CommentMenu({
+ }: CommentMenuProps) {
+   const { t } = useTranslation();
+   const canResolve = useHasFeature(Feature.COMMENT_RESOLUTION);
+-  const upgradeLabel = useUpgradeLabel();
+   const clipboard = useClipboard({ timeout: 500 });
+ 
+   const handleCopyLink = () => {
+@@ -79,28 +77,20 @@ function CommentMenu({
+             {t("Edit comment")}
+           </Menu.Item>
+         )}
+-        {isParentComment &&
+-          canManage &&
+-          (canResolve ? (
+-            <Menu.Item
+-              onClick={onResolveComment}
+-              leftSection={
+-                isResolved ? (
+-                  <IconCircleCheckFilled size={14} />
+-                ) : (
+-                  <IconCircleCheck size={14} />
+-                )
+-              }
+-            >
+-              {isResolved ? t("Re-open comment") : t("Resolve comment")}
+-            </Menu.Item>
+-          ) : (
+-            <Tooltip label={upgradeLabel} position="left" withinPortal={false}>
+-              <Menu.Item disabled leftSection={<IconCircleCheck size={14} />}>
+-                {t("Resolve comment")}
+-              </Menu.Item>
+-            </Tooltip>
+-          ))}
++        {isParentComment && canManage && canResolve && (
++          <Menu.Item
++            onClick={onResolveComment}
++            leftSection={
++              isResolved ? (
++                <IconCircleCheckFilled size={14} />
++              ) : (
++                <IconCircleCheck size={14} />
++              )
++            }
++          >
++            {isResolved ? t("Re-open comment") : t("Resolve comment")}
++          </Menu.Item>
++        )}
+         <Menu.Item
+           leftSection={<IconLink size={14} />}
+           onClick={handleCopyLink}
+diff --git a/apps/client/src/features/editor/components/fixed-toolbar/groups/more-inserts-group.tsx b/apps/client/src/features/editor/components/fixed-toolbar/groups/more-inserts-group.tsx
+index d2f8f1a..4ee253a 100644
+--- a/apps/client/src/features/editor/components/fixed-toolbar/groups/more-inserts-group.tsx
++++ b/apps/client/src/features/editor/components/fixed-toolbar/groups/more-inserts-group.tsx
+@@ -1,6 +1,6 @@
+ import { FC } from "react";
+ import type { Editor } from "@tiptap/react";
+-import { ActionIcon, Badge, Menu, Tooltip } from "@mantine/core";
++import { ActionIcon, Menu, Tooltip } from "@mantine/core";
+ import {
+   IconAppWindow,
+   IconCalendar,
+@@ -36,7 +36,6 @@ import { useTranslation } from "react-i18next";
+ import { insertBaseEmbedBlock } from "@/features/editor/components/base-embed/insert-base-embed";
+ import { useHasFeature } from "@/ee/hooks/use-feature";
+ import { Feature } from "@/ee/features";
+-import { useUpgradeLabel } from "@/ee/hooks/use-upgrade-label";
+ 
+ interface Props {
+   editor: Editor;
+@@ -46,7 +45,6 @@ interface Props {
+ export const MoreInsertsGroup: FC<Props> = ({ editor, templateMode }) => {
+   const { t, i18n } = useTranslation();
+   const hasBases = useHasFeature(Feature.BASES);
+-  const upgradeLabel = useUpgradeLabel();
+ 
+   const setEmbed = (provider: string) =>
+     editor.chain().focus().setEmbed({ provider }).run();
+@@ -119,49 +117,21 @@ export const MoreInsertsGroup: FC<Props> = ({ editor, templateMode }) => {
+             {t("Synced block")}
+           </Menu.Item>
+         )}
+-        {!templateMode && (
+-          <Tooltip label={upgradeLabel} disabled={hasBases} position="right">
+-            <Menu.Item
+-              leftSection={<IconTable size={16} />}
+-              aria-disabled={!hasBases}
+-              closeMenuOnClick={hasBases}
+-              style={{ opacity: hasBases ? undefined : 0.7 }}
+-              rightSection={
+-                !hasBases && (
+-                  <Badge size="xs" variant="light" color="gray">
+-                    {t("Upgrade")}
+-                  </Badge>
+-                )
+-              }
+-              onClick={() => {
+-                if (hasBases) insertBaseEmbedBlock(editor);
+-              }}
+-            >
+-              {t("Base (Inline)")}
+-            </Menu.Item>
+-          </Tooltip>
++        {!templateMode && hasBases && (
++          <Menu.Item
++            leftSection={<IconTable size={16} />}
++            onClick={() => insertBaseEmbedBlock(editor)}
++          >
++            {t("Base (Inline)")}
++          </Menu.Item>
+         )}
+-        {!templateMode && (
+-          <Tooltip label={upgradeLabel} disabled={hasBases} position="right">
+-            <Menu.Item
+-              leftSection={<IconLayoutKanban size={16} />}
+-              aria-disabled={!hasBases}
+-              closeMenuOnClick={hasBases}
+-              style={{ opacity: hasBases ? undefined : 0.7 }}
+-              rightSection={
+-                !hasBases && (
+-                  <Badge size="xs" variant="light" color="gray">
+-                    {t("Upgrade")}
+-                  </Badge>
+-                )
+-              }
+-              onClick={() => {
+-                if (hasBases) insertBaseEmbedBlock(editor, { template: "kanban" });
+-              }}
+-            >
+-              {t("Kanban")}
+-            </Menu.Item>
+-          </Tooltip>
++        {!templateMode && hasBases && (
++          <Menu.Item
++            leftSection={<IconLayoutKanban size={16} />}
++            onClick={() => insertBaseEmbedBlock(editor, { template: "kanban" })}
++          >
++            {t("Kanban")}
++          </Menu.Item>
+         )}
+ 
+         <Menu.Divider />
+diff --git a/apps/client/src/features/editor/components/slash-menu/command-list.tsx b/apps/client/src/features/editor/components/slash-menu/command-list.tsx
+index 885c056..42a1d26 100644
+--- a/apps/client/src/features/editor/components/slash-menu/command-list.tsx
++++ b/apps/client/src/features/editor/components/slash-menu/command-list.tsx
+@@ -5,12 +5,10 @@ import {
+ } from "@/features/editor/components/slash-menu/types";
+ import {
+   ActionIcon,
+-  Badge,
+   Group,
+   Paper,
+   ScrollArea,
+   Text,
+-  Tooltip,
+   UnstyledButton,
+   VisuallyHidden,
+ } from "@mantine/core";
+@@ -19,7 +17,6 @@ import clsx from "clsx";
+ import { useTranslation } from "react-i18next";
+ import { useHasFeature } from "@/ee/hooks/use-feature";
+ import { Feature } from "@/ee/features";
+-import { useUpgradeLabel } from "@/ee/hooks/use-upgrade-label";
+ 
+ const CommandList = ({
+   items,
+@@ -39,25 +36,33 @@ const CommandList = ({
+   const [selectionAnnouncement, setSelectionAnnouncement] = useState("");
+ 
+   const hasBases = useHasFeature(Feature.BASES);
+-  const upgradeLabel = useUpgradeLabel();
+-  // Without the bases entitlement the item stays visible but inert; an
+-  // expired license the client can't detect falls through to a handled
+-  // create failure.
+-  const isItemDisabled = (item: SlashMenuItemType) =>
+-    !hasBases && item.requiresBases === true;
++  // Without the bases entitlement (never in this build) the base items are
++  // left out; an expired license the client can't detect falls through to a
++  // handled create failure.
++  const visibleItems = useMemo(() => {
++    if (hasBases) return items;
++    const kept: SlashMenuGroupedItemsType = {};
++    for (const [category, categoryItems] of Object.entries(items)) {
++      const available = categoryItems.filter(
++        (item: SlashMenuItemType) => item.requiresBases !== true,
++      );
++      if (available.length > 0) kept[category] = available;
++    }
++    return kept;
++  }, [items, hasBases]);
+ 
+   const flatItems = useMemo(() => {
+-    return Object.values(items).flat();
+-  }, [items]);
++    return Object.values(visibleItems).flat();
++  }, [visibleItems]);
+ 
+   const selectItem = useCallback(
+     (index: number) => {
+       const item = flatItems[index];
+-      if (item && !isItemDisabled(item)) {
++      if (item) {
+         command(item);
+       }
+     },
+-    [command, flatItems, hasBases],
++    [command, flatItems],
+   );
+ 
+   useEffect(() => {
+@@ -145,7 +150,7 @@ const CommandList = ({
+       >
+         {(() => {
+           let flatIndex = -1;
+-          return Object.entries(items).map(([category, categoryItems]) => (
++          return Object.entries(visibleItems).map(([category, categoryItems]) => (
+           <div key={category} role="group" aria-label={category}>
+             <Text c="dimmed" mb={4} fw={500} tt="capitalize">
+               {category}
+@@ -153,24 +158,16 @@ const CommandList = ({
+             {categoryItems.map((item: SlashMenuItemType) => {
+               flatIndex += 1;
+               const itemIndex = flatIndex;
+-              const disabled = isItemDisabled(item);
+               return (
+-              <Tooltip
+-                key={itemIndex}
+-                label={upgradeLabel}
+-                disabled={!disabled}
+-                position="right"
+-              >
+               <UnstyledButton
++                key={itemIndex}
+                 data-item-index={itemIndex}
+                 id={`slash-command-option-${itemIndex}`}
+                 role="option"
+                 aria-selected={itemIndex === selectedIndex}
+-                aria-disabled={disabled}
+                 onClick={() => selectItem(itemIndex)}
+                 className={clsx(classes.menuBtn, {
+                   [classes.selectedItem]: itemIndex === selectedIndex,
+-                  [classes.gatedItem]: disabled,
+                 })}
+               >
+                 <Group wrap="nowrap">
+@@ -187,15 +184,8 @@ const CommandList = ({
+                       {t(item.description)}
+                     </Text>
+                   </div>
+-
+-                  {disabled && (
+-                    <Badge size="xs" variant="light" color="gray">
+-                      {t("Upgrade")}
+-                    </Badge>
+-                  )}
+                 </Group>
+               </UnstyledButton>
+-              </Tooltip>
+               );
+             })}
+           </div>
+diff --git a/apps/client/src/features/integration/components/integration-row.tsx b/apps/client/src/features/integration/components/integration-row.tsx
+index ab6e020..352de80 100644
+--- a/apps/client/src/features/integration/components/integration-row.tsx
++++ b/apps/client/src/features/integration/components/integration-row.tsx
+@@ -5,7 +5,6 @@ import {
+   Button,
+   Box,
+   Stack,
+-  Tooltip,
+ } from "@mantine/core";
+ import { useTranslation } from "react-i18next";
+ import {
+@@ -14,7 +13,6 @@ import {
+ } from "../types/integration.types";
+ import { getIntegrationIcon } from "./integration-icons";
+ import { useHasFeature } from "@/ee/hooks/use-feature";
+-import { useUpgradeLabel } from "@/ee/hooks/use-upgrade-label";
+ import { Feature } from "@/ee/features";
+ import { isCloud } from "@/lib/config.ts";
+ 
+@@ -41,9 +39,12 @@ export default function IntegrationRow({
+   const isInstalled = !!installation;
+   const hasAccess = useHasFeature(definition.requiresFeature ?? "");
+   const locked = !!definition.requiresFeature && !hasAccess;
+-  const upgradeLabel = useUpgradeLabel();
+   const minimumPlan = MINIMUM_PLAN[definition.requiresFeature ?? ""];
+ 
++  // Integrations this build does not include are left out (an installed one
++  // still shows, so it can be uninstalled).
++  if (locked && !isInstalled) return null;
++
+   return (
+     <Box
+       py="sm"
+@@ -84,16 +85,13 @@ export default function IntegrationRow({
+               {t("Uninstall")}
+             </Button>
+           ) : (
+-            <Tooltip label={upgradeLabel} disabled={!locked}>
+-              <Button
+-                size="xs"
+-                variant="light"
+-                disabled={locked}
+-                onClick={() => onInstall(definition.type)}
+-              >
+-                {t("Install")}
+-              </Button>
+-            </Tooltip>
++            <Button
++              size="xs"
++              variant="light"
++              onClick={() => onInstall(definition.type)}
++            >
++              {t("Install")}
++            </Button>
+           )}
+         </Group>
+       </Group>
+diff --git a/apps/client/src/features/page/components/page-import-modal.tsx b/apps/client/src/features/page/components/page-import-modal.tsx
+index 3283ff7..a2db2be 100644
+--- a/apps/client/src/features/page/components/page-import-modal.tsx
++++ b/apps/client/src/features/page/components/page-import-modal.tsx
+@@ -5,7 +5,6 @@ import {
+   FileButton,
+   Group,
+   Text,
+-  Tooltip,
+ } from "@mantine/core";
+ import {
+   IconBrandNotion,
+@@ -33,7 +32,6 @@ import { getFileImportSizeLimit } from "@/lib/config.ts";
+ import { formatBytes } from "@/lib";
+ import { useHasFeature } from "@/ee/hooks/use-feature";
+ import { Feature } from "@/ee/features";
+-import { useUpgradeLabel } from "@/ee/hooks/use-upgrade-label";
+ import { getFileTaskById } from "@/features/file-task/services/file-task-service.ts";
+ import { queryClient } from "@/main.tsx";
+ import { useQueryEmit } from "@/features/websocket/use-query-emit.ts";
+@@ -99,7 +97,6 @@ function ImportFormatSelection({ spaceId, onClose }: ImportFormatSelection) {
+   const canUseConfluence = useHasFeature(Feature.CONFLUENCE_IMPORT);
+   const canUseDocx = useHasFeature(Feature.DOCX_IMPORT);
+   const canUsePdf = useHasFeature(Feature.PDF_IMPORT);
+-  const upgradeLabel = useUpgradeLabel();
+ 
+   const handleZipUpload = async (selectedFile: File, source: string) => {
+     if (!selectedFile) {
+@@ -374,22 +371,18 @@ function ImportFormatSelection({ spaceId, onClose }: ImportFormatSelection) {
+           )}
+         </FileButton>
+ 
+-        <FileButton
+-          onChange={handleFileUpload}
+-          accept=".docx"
+-          multiple
+-          resetRef={docxFileRef}
+-          inputProps={{
+-            "aria-label": t("Choose {{format}} file", { format: "Word (DOCX)" }),
+-          }}
+-        >
+-          {(props) => (
+-            <Tooltip
+-              label={upgradeLabel}
+-              disabled={canUseDocx}
+-            >
++        {canUseDocx && (
++          <FileButton
++            onChange={handleFileUpload}
++            accept=".docx"
++            multiple
++            resetRef={docxFileRef}
++            inputProps={{
++              "aria-label": t("Choose {{format}} file", { format: "Word (DOCX)" }),
++            }}
++          >
++            {(props) => (
+               <Button
+-                disabled={!canUseDocx}
+                 justify="start"
+                 variant="default"
+                 leftSection={<IconFileTypeDocx size={18} />}
+@@ -397,26 +390,22 @@ function ImportFormatSelection({ spaceId, onClose }: ImportFormatSelection) {
+               >
+                 Word (DOCX)
+               </Button>
+-            </Tooltip>
+-          )}
+-        </FileButton>
++            )}
++          </FileButton>
++        )}
+ 
+-        <FileButton
+-          onChange={handleFileUpload}
+-          accept=".pdf"
+-          multiple
+-          resetRef={pdfFileRef}
+-          inputProps={{
+-            "aria-label": t("Choose {{format}} file", { format: "PDF" }),
+-          }}
+-        >
+-          {(props) => (
+-            <Tooltip
+-              label={upgradeLabel}
+-              disabled={canUsePdf}
+-            >
++        {canUsePdf && (
++          <FileButton
++            onChange={handleFileUpload}
++            accept=".pdf"
++            multiple
++            resetRef={pdfFileRef}
++            inputProps={{
++              "aria-label": t("Choose {{format}} file", { format: "PDF" }),
++            }}
++          >
++            {(props) => (
+               <Button
+-                disabled={!canUsePdf}
+                 justify="start"
+                 variant="default"
+                 leftSection={<IconFileTypePdf size={18} />}
+@@ -424,9 +413,9 @@ function ImportFormatSelection({ spaceId, onClose }: ImportFormatSelection) {
+               >
+                 PDF
+               </Button>
+-            </Tooltip>
+-          )}
+-        </FileButton>
++            )}
++          </FileButton>
++        )}
+ 
+         <FileButton
+           onChange={(file) => handleZipUpload(file, "notion")}
+@@ -447,21 +436,17 @@ function ImportFormatSelection({ spaceId, onClose }: ImportFormatSelection) {
+             </Button>
+           )}
+         </FileButton>
+-        <FileButton
+-          onChange={(file) => handleZipUpload(file, "confluence")}
+-          accept="application/zip"
+-          resetRef={confluenceFileRef}
+-          inputProps={{
+-            "aria-label": t("Choose {{format}} file", { format: "Confluence" }),
+-          }}
+-        >
+-          {(props) => (
+-            <Tooltip
+-              label={upgradeLabel}
+-              disabled={canUseConfluence}
+-            >
++        {canUseConfluence && (
++          <FileButton
++            onChange={(file) => handleZipUpload(file, "confluence")}
++            accept="application/zip"
++            resetRef={confluenceFileRef}
++            inputProps={{
++              "aria-label": t("Choose {{format}} file", { format: "Confluence" }),
++            }}
++          >
++            {(props) => (
+               <Button
+-                disabled={!canUseConfluence}
+                 justify="start"
+                 variant="default"
+                 leftSection={<ConfluenceIcon size={18} />}
+@@ -469,9 +454,9 @@ function ImportFormatSelection({ spaceId, onClose }: ImportFormatSelection) {
+               >
+                 Confluence
+               </Button>
+-            </Tooltip>
+-          )}
+-        </FileButton>
++            )}
++          </FileButton>
++        )}
+       </SimpleGrid>
+ 
+       <Group justify="center" gap="xl" mih={150}>
+diff --git a/apps/client/src/features/public-space/components/appearance-settings.tsx b/apps/client/src/features/public-space/components/appearance-settings.tsx
+index 8bf4ea6..5720155 100644
+--- a/apps/client/src/features/public-space/components/appearance-settings.tsx
++++ b/apps/client/src/features/public-space/components/appearance-settings.tsx
+@@ -2,7 +2,6 @@ import {
+   ColorInput,
+   Group,
+   Text,
+-  Tooltip,
+   UnstyledButton,
+ } from "@mantine/core";
+ import { IconColorPicker } from "@tabler/icons-react";
+@@ -17,7 +16,6 @@ import {
+ import { IPublicSpaceAppearance } from "@/features/public-space/types/public-space.types.ts";
+ import { usePublishSpaceMutation } from "@/features/public-space/queries/public-space-query.ts";
+ import { useHasFeature } from "@/ee/hooks/use-feature.ts";
+-import { useUpgradeLabel } from "@/ee/hooks/use-upgrade-label.ts";
+ import { Feature } from "@/ee/features.ts";
+ import classes from "./appearance-settings.module.css";
+ 
+@@ -33,7 +31,6 @@ export default function AppearanceSettings({
+   const { t } = useTranslation();
+   const publishMutation = usePublishSpaceMutation();
+   const hasAppearance = useHasFeature(Feature.PUBLIC_SPACE_APPEARANCE);
+-  const upgradeLabel = useUpgradeLabel();
+ 
+   const matchedPreset = matchDocsPreset(appearance);
+   const [customOpen, setCustomOpen] = useState(matchedPreset === null);
+@@ -50,6 +47,9 @@ export default function AppearanceSettings({
+     setCustomDark(appearance?.primaryColorDark ?? DEFAULT_DOCS_PRESET.dark);
+   }, [appearance?.primaryColorLight, appearance?.primaryColorDark]);
+ 
++  // Left out when this build does not include public-space appearance.
++  if (!hasAppearance) return null;
++
+   const saveAppearance = (payload: {
+     primaryColorLight: string | null;
+     primaryColorDark: string | null;
+@@ -91,48 +91,42 @@ export default function AppearanceSettings({
+         {t("Choose the primary color of the public docs site.")}
+       </Text>
+ 
+-      <Tooltip
+-        label={upgradeLabel}
+-        disabled={hasAppearance}
+-        position="top-start"
+-      >
+-        <div className={classes.presetRow} style={{ marginTop: 10 }}>
+-          {DOCS_THEME_PRESETS.map((preset) => {
+-            const selected = !customOpen && matchedPreset?.id === preset.id;
+-            return (
+-              <UnstyledButton
+-                key={preset.id}
+-                className={classes.presetCard}
+-                data-selected={selected || undefined}
+-                aria-pressed={selected}
+-                disabled={!hasAppearance}
+-                onClick={() => selectPreset(preset.id)}
+-              >
+-                <span
+-                  className={classes.presetSwatch}
+-                  style={{
+-                    background: `linear-gradient(135deg, ${preset.light} 50%, ${preset.dark} 50%)`,
+-                  }}
+-                />
+-                <Text size="xs">{t(preset.nameKey)}</Text>
+-              </UnstyledButton>
+-            );
+-          })}
++      <div className={classes.presetRow} style={{ marginTop: 10 }}>
++        {DOCS_THEME_PRESETS.map((preset) => {
++          const selected = !customOpen && matchedPreset?.id === preset.id;
++          return (
++            <UnstyledButton
++              key={preset.id}
++              className={classes.presetCard}
++              data-selected={selected || undefined}
++              aria-pressed={selected}
++              disabled={!hasAppearance}
++              onClick={() => selectPreset(preset.id)}
++            >
++              <span
++                className={classes.presetSwatch}
++                style={{
++                  background: `linear-gradient(135deg, ${preset.light} 50%, ${preset.dark} 50%)`,
++                }}
++              />
++              <Text size="xs">{t(preset.nameKey)}</Text>
++            </UnstyledButton>
++          );
++        })}
+ 
+-          <UnstyledButton
+-            className={classes.presetCard}
+-            data-selected={customOpen || undefined}
+-            aria-pressed={customOpen}
+-            disabled={!hasAppearance}
+-            onClick={() => setCustomOpen(true)}
+-          >
+-            <span className={classes.customSwatch}>
+-              <IconColorPicker size={13} stroke={2} aria-hidden />
+-            </span>
+-            <Text size="xs">{t("Custom")}</Text>
+-          </UnstyledButton>
+-        </div>
+-      </Tooltip>
++        <UnstyledButton
++          className={classes.presetCard}
++          data-selected={customOpen || undefined}
++          aria-pressed={customOpen}
++          disabled={!hasAppearance}
++          onClick={() => setCustomOpen(true)}
++        >
++          <span className={classes.customSwatch}>
++            <IconColorPicker size={13} stroke={2} aria-hidden />
++          </span>
++          <Text size="xs">{t("Custom")}</Text>
++        </UnstyledButton>
++      </div>
+ 
+       {customOpen && hasAppearance && (
+         <Group grow mt="sm" align="flex-start">
+diff --git a/apps/client/src/features/space/components/sidebar/space-sidebar.tsx b/apps/client/src/features/space/components/sidebar/space-sidebar.tsx
+index dc13bc4..303066d 100644
+--- a/apps/client/src/features/space/components/sidebar/space-sidebar.tsx
++++ b/apps/client/src/features/space/components/sidebar/space-sidebar.tsx
+@@ -58,7 +58,6 @@ const TemplatePickerModal = React.lazy(
+   () => import("@/ee/template/components/template-picker-modal"),
+ );
+ import { useHasFeature } from "@/ee/hooks/use-feature";
+-import { useUpgradeLabel } from "@/ee/hooks/use-upgrade-label";
+ import { Feature } from "@/ee/features";
+ import { ErrorBoundary } from "react-error-boundary";
+ 
+@@ -260,7 +259,6 @@ function SpaceMenu({
+     { open: openTemplatePicker, close: closeTemplatePicker },
+   ] = useDisclosure(false);
+   const hasTemplates = useHasFeature(Feature.TEMPLATES);
+-  const upgradeLabel = useUpgradeLabel();
+ 
+   const { data: watchStatus } = useSpaceWatchStatusQuery(spaceId);
+   const watchMutation = useWatchSpaceMutation();
+@@ -330,24 +328,15 @@ function SpaceMenu({
+             {isWatching ? t("Stop watching space") : t("Watch space")}
+           </Menu.Item>
+ 
+-          {canManagePages && (
++          {canManagePages && hasTemplates && (
+             <>
+               <Menu.Divider />
+-              <Tooltip
+-                label={upgradeLabel}
+-                disabled={hasTemplates}
+-                position="right"
+-                withArrow
++              <Menu.Item
++                onClick={openTemplatePicker}
++                leftSection={<IconTemplate size={16} />}
+               >
+-                <Menu.Item
+-                  onClick={hasTemplates ? openTemplatePicker : undefined}
+-                  leftSection={<IconTemplate size={16} />}
+-                  data-disabled={!hasTemplates || undefined}
+-                  aria-disabled={!hasTemplates || undefined}
+-                >
+-                  {t("Templates")}
+-                </Menu.Item>
+-              </Tooltip>
++                {t("Templates")}
++              </Menu.Item>
+             </>
+           )}
+ 

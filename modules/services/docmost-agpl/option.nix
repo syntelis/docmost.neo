@@ -16,7 +16,7 @@
             {
               enabled = lib.neo.mkEnableOption "Run Docmost from its open-source code only, so members see only the people of their own spaces" {rank = 0;};
             }
-            # The image build; listed so the web UI shows its status.
+            # Loads the Nix-built image; listed so the web UI shows its status.
             // lib.neo.mkSystemdUnits ["${name}-image"]
             // lib.neo.mkServiceMeta {
               category = "Files";
@@ -28,7 +28,7 @@
               '';
               notes = ''
                 Needs Docmost switched on: this replaces the version of Docmost it runs, everything else (sign-in, spaces, data) stays.
-                The server builds Docmost itself from the release this plugin pins, which takes a few minutes and needs internet. Until the first build finishes Docmost is not reachable; after that, a failed build keeps the previous version running.
+                Docmost is built from the release this plugin pins while the server prepares an update, which takes a few minutes the first time. If that build fails, the update stops and the current version keeps running.
                 Paid Docmost features are not included. Everyone in the "Everyone" group shares General, so remove "Everyone" from General if members should not see each other there.
                 The Docmost image field in Docmost's advanced settings is ignored while this is on.
               '';

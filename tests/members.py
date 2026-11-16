@@ -10,6 +10,8 @@ them can see:
 - members get 403 on the workspace member list, invitations and groups
 - @-mention suggestions show members only the people and groups of their spaces
 - the admin still sees everyone
+- Docmost reports this build's version (TEST_VERSION, <upstream>+syntelis.<ours>)
+  and serves the web app with its runtime config
 
 Run against the official image, the member checks fail: that is the leak the
 patches close.
@@ -25,6 +27,7 @@ import urllib.request
 IMAGE = sys.argv[1]
 PORT = int(os.environ.get("TEST_PORT", "3999"))
 PREFIX = os.environ.get("TEST_PREFIX", "docmost-agpl-test")
+VERSION = os.environ.get("TEST_VERSION")
 NET, APP, DB, REDIS = PREFIX, f"{PREFIX}-app", f"{PREFIX}-db", f"{PREFIX}-redis"
 BASE = f"http://127.0.0.1:{PORT}/api"
 PW = "password-123456"
@@ -171,6 +174,15 @@ def run():
     expect("alice cannot find carol by name", users == [], str(users))
     s, _, _ = call("/spaces/members", {"spaceId": ab}, alice)
     expect("alice lists the members of AB", s == 200, str(s))
+
+    s, d, _ = call("/version", {}, admin)
+    current = d.get("data", d).get("currentVersion") if s == 200 else None
+    if VERSION:
+        expect(f"version is {VERSION}", current == VERSION, f"{s} {current}")
+    # The server writes the runtime config into index.html at startup.
+    with urllib.request.urlopen(f"http://127.0.0.1:{PORT}/") as r:
+        html = r.read().decode()
+    expect("web app is served with its config", "window.CONFIG=" in html, html[:80])
 
 
 try:
