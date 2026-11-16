@@ -15,7 +15,7 @@ Neo already ships Docmost (sign-in through tinyauth, MCP server, spaces sync). T
 | [0002](docmost/patches/0002-Search-suggestions-members-only-find-people-and-grou.patch) | @-mentions and the other people/group pickers show members only themselves, the people of the spaces they are in, their own groups and the groups of those spaces. Upstream returns every user's name and email to anyone who types a letter. |
 | [0003](docmost/patches/0003-Settings-hide-Members-and-Groups-from-members.patch) | The settings sidebar hides Members and Groups from members. |
 | [0004](docmost/patches/0004-Settings-link-to-the-source-of-this-build-AGPL-3.0-s.patch) | Settings shows a "Source code (AGPL-3.0)" link to this repository, as AGPL-3.0 section 13 requires for a modified version. |
-| [0005](docmost/patches/0005-UI-hide-features-this-build-does-not-include.patch) | Menu entries, buttons and settings for features this build does not include are left out, instead of showing disabled with "Not part of this open-source build". |
+| [0005](docmost/patches/0005-UI-hide-features-this-build-does-not-include.patch) | Menu entries, buttons and settings for features this build does not include are left out, instead of showing disabled with "Not part of this open-source build" or as empty pages: AI settings, License & Edition, the space Security tab, member templates and personal spaces in workspace settings, and more. |
 
 So a member sees whoever shares a space with them, and nobody else. Two consequences:
 

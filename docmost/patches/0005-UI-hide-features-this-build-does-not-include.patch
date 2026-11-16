@@ -9,15 +9,17 @@ available.
 ---
  .../src/components/common/export-modal.tsx    | 26 +++--
  .../layouts/global/global-sidebar.tsx         | 59 ++++-------
- .../components/settings/settings-sidebar.tsx  | 39 +-------
+ .../components/settings/settings-sidebar.tsx  | 44 ++-------
  .../comment/components/comment-menu.tsx       | 40 +++-----
  .../groups/more-inserts-group.tsx             | 60 +++---------
  .../components/slash-menu/command-list.tsx    | 50 ++++------
  .../components/integration-row.tsx            | 24 +++--
  .../page/components/page-import-modal.tsx     | 97 ++++++++-----------
  .../components/appearance-settings.tsx        | 82 ++++++++--------
+ .../space/components/settings-modal.tsx       |  6 +-
  .../components/sidebar/space-sidebar.tsx      | 23 ++---
- 10 files changed, 178 insertions(+), 322 deletions(-)
+ .../settings/workspace/workspace-settings.tsx | 20 +++-
+ 12 files changed, 203 insertions(+), 328 deletions(-)
 
 diff --git a/apps/client/src/components/common/export-modal.tsx b/apps/client/src/components/common/export-modal.tsx
 index bbd58b6..f8510e1 100644
@@ -178,7 +180,7 @@ index 5ec322a..2bde734 100644
  
          <Divider my="xs" />
 diff --git a/apps/client/src/components/settings/settings-sidebar.tsx b/apps/client/src/components/settings/settings-sidebar.tsx
-index ccb1011..d68b2f7 100644
+index ccb1011..830fb27 100644
 --- a/apps/client/src/components/settings/settings-sidebar.tsx
 +++ b/apps/client/src/components/settings/settings-sidebar.tsx
 @@ -1,5 +1,5 @@
@@ -196,7 +198,15 @@ index ccb1011..d68b2f7 100644
  import {
    prefetchApiKeyManagement,
    prefetchApiKeys,
-@@ -172,7 +171,6 @@ export default function SettingsSidebar() {
+@@ -135,6 +134,7 @@ const groupedData: DataGroup[] = [
+         label: "AI settings",
+         icon: IconSparkles,
+         path: "/settings/ai",
++        feature: Feature.AI,
+         role: "admin",
+       },
+       {
+@@ -172,7 +172,6 @@ export default function SettingsSidebar() {
    const { goBack } = useSettingsNavigation();
    const { isAdmin, isOwner } = useUserRole();
    const [entitlements] = useAtom(entitlementAtom);
@@ -204,7 +214,7 @@ index ccb1011..d68b2f7 100644
    const [mobileSidebarOpened] = useAtom(mobileSidebarAtom);
    const toggleMobileSidebar = useToggleSidebar(mobileSidebarAtom);
  
-@@ -193,14 +191,11 @@ export default function SettingsSidebar() {
+@@ -193,16 +192,15 @@ export default function SettingsSidebar() {
      if (item.requiresInstalledIntegration && !installedIntegrations?.length) {
        return false;
      }
@@ -219,9 +229,14 @@ index ccb1011..d68b2f7 100644
 -  };
 -
    const menuItems = groupedData.map((group) => {
-     if (group.heading === "System" && (!isAdmin || isCloud())) {
+-    if (group.heading === "System" && (!isAdmin || isCloud())) {
++    // Neo: License & Edition is only for Docmost's paid editions, which this
++    // build does not include.
++    if (group.heading === "System") {
        return null;
-@@ -260,34 +255,6 @@ export default function SettingsSidebar() {
+     }
+ 
+@@ -260,34 +258,6 @@ export default function SettingsSidebar() {
                break;
            }
  
@@ -878,6 +893,37 @@ index 8bf4ea6..5720155 100644
  
        {customOpen && hasAppearance && (
          <Group grow mt="sm" align="flex-start">
+diff --git a/apps/client/src/features/space/components/settings-modal.tsx b/apps/client/src/features/space/components/settings-modal.tsx
+index 9383fed..d9ec63c 100644
+--- a/apps/client/src/features/space/components/settings-modal.tsx
++++ b/apps/client/src/features/space/components/settings-modal.tsx
+@@ -13,6 +13,8 @@ import {
+   SpaceCaslSubject,
+ } from "@/features/space/permissions/permissions.type.ts";
+ import { useTranslation } from "react-i18next";
++import { useHasFeature } from "@/ee/hooks/use-feature";
++import { Feature } from "@/ee/features";
+ import { useAtom } from "jotai";
+ import { workspaceAtom } from "@/features/user/atoms/current-user-atom.ts";
+ 
+@@ -39,6 +41,8 @@ export default function SpaceSettingsModal({
+     SpaceCaslAction.Manage,
+     SpaceCaslSubject.Settings,
+   );
++  // Neo: the Security tab only holds settings of Docmost's paid editions.
++  const hasSecuritySettings = useHasFeature(Feature.SECURITY_SETTINGS);
+ 
+   return (
+     <>
+@@ -76,7 +80,7 @@ export default function SpaceSettingsModal({
+                       {t("Publish")}
+                     </Tabs.Tab>
+                   )}
+-                  {canManageSettings && (
++                  {canManageSettings && hasSecuritySettings && (
+                     <Tabs.Tab fw={500} value="security">
+                       {t("Security")}
+                     </Tabs.Tab>
 diff --git a/apps/client/src/features/space/components/sidebar/space-sidebar.tsx b/apps/client/src/features/space/components/sidebar/space-sidebar.tsx
 index dc13bc4..303066d 100644
 --- a/apps/client/src/features/space/components/sidebar/space-sidebar.tsx
@@ -929,3 +975,45 @@ index dc13bc4..303066d 100644
              </>
            )}
  
+diff --git a/apps/client/src/pages/settings/workspace/workspace-settings.tsx b/apps/client/src/pages/settings/workspace/workspace-settings.tsx
+index e43586e..055cda0 100644
+--- a/apps/client/src/pages/settings/workspace/workspace-settings.tsx
++++ b/apps/client/src/pages/settings/workspace/workspace-settings.tsx
+@@ -10,9 +10,13 @@ import WorkspaceDefaultPageEditMode from "@/features/workspace/components/settin
+ import PersonalSpacesSetting from "@/ee/personal-space/components/personal-spaces-setting.tsx";
+ import AllowPublicSpaces from "@/features/workspace/components/settings/components/allow-public-spaces.tsx";
+ import { DocumentTitle } from "@/components/ui/document-title.tsx";
++import { useHasFeature } from "@/ee/hooks/use-feature";
++import { Feature } from "@/ee/features";
+ 
+ export default function WorkspaceSettings() {
+   const { t } = useTranslation();
++  const hasTemplates = useHasFeature(Feature.TEMPLATES);
++  const hasPersonalSpaces = useHasFeature(Feature.PERSONAL_SPACES);
+   return (
+     <>
+       <DocumentTitle title="Workspace Settings" />
+@@ -20,11 +24,19 @@ export default function WorkspaceSettings() {
+       <WorkspaceIcon />
+       <WorkspaceNameForm />
+ 
+-      <Divider my="md" />
+-      <AllowMemberTemplates />
++      {hasTemplates && (
++        <>
++          <Divider my="md" />
++          <AllowMemberTemplates />
++        </>
++      )}
+ 
+-      <Divider my="md" />
+-      <PersonalSpacesSetting />
++      {hasPersonalSpaces && (
++        <>
++          <Divider my="md" />
++          <PersonalSpacesSetting />
++        </>
++      )}
+ 
+       {isBetaPublicSpaces() && (
+         <>
