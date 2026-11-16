@@ -1,0 +1,51 @@
+docmost.neo: Docmost from its AGPL source, as a Neo plugin
+Copyright (C) 2026 syntelis and contributors
+
+This program is free software: you can redistribute it and/or modify it under
+the terms of the GNU Affero General Public License, version 3, as published by
+the Free Software Foundation (see LICENSE).
+
+This program is distributed in the hope that it will be useful, but WITHOUT ANY
+WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS FOR A
+PARTICULAR PURPOSE. See the GNU Affero General Public License for more details.
+
+Third-party work
+----------------
+
+Docmost
+  Copyright (c) 2023-present Docmost, Inc
+  https://github.com/docmost/docmost
+  The AGPL-3.0 parts of Docmost are fetched at build time; docmost/patches/
+  modifies them and is licensed under AGPL-3.0 like the code it changes.
+  Docmost's enterprise code, licensed under the Docmost Enterprise License, is
+  neither included in this repository nor in what it builds: docmost/source.nix
+  removes it, and docmost/agpl/ holds independent AGPL-3.0 replacements written
+  for this project.
+  "Docmost" is a trademark of Docmost, Inc. This project is not affiliated with
+  or endorsed by Docmost, Inc.
+
+Neo plugin template (flake.nix, modules/imports.nix, modules/nixos.nix,
+AGENTS.md)
+  Copyright (c) 2025 Damian Moser and the Neo contributors
+  https://github.com/madebydamo/neo, MIT License:
+
+  Permission is hereby granted, free of charge, to any person obtaining a copy
+  of this software and associated documentation files (the "Software"), to deal
+  in the Software without restriction, including without limitation the rights
+  to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+  copies of the Software, and to permit persons to whom the Software is
+  furnished to do so, subject to the following conditions:
+
+  The above copyright notice and this permission notice shall be included in all
+  copies or substantial portions of the Software.
+
+  THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+  IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+  FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+  AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+  LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+  OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+  SOFTWARE.
+
+Docmost icon (modules/services/docmost-agpl/icon.png)
+  Docmost's logo, used to identify the software it builds.

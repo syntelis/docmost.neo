@@ -1,0 +1,140 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Damian Moser <damian.d.moser@gmail.com>
+Subject: [PATCH 2/4] Search suggestions: members only find people and groups
+ of their spaces
+
+---
+ .../src/core/search/search.controller.ts      |  6 +-
+ apps/server/src/core/search/search.service.ts | 68 +++++++++++++++++--
+ 2 files changed, 69 insertions(+), 5 deletions(-)
+
+diff --git a/apps/server/src/core/search/search.controller.ts b/apps/server/src/core/search/search.controller.ts
+index 469fa9c..c7880a9 100644
+--- a/apps/server/src/core/search/search.controller.ts
++++ b/apps/server/src/core/search/search.controller.ts
+@@ -31,6 +31,7 @@ import { EnvironmentService } from '../../integrations/environment/environment.s
+ import { ModuleRef } from '@nestjs/core';
+ import { PublicSpaceService } from '../public-space/public-space.service';
+ import { PageRepo } from '@docmost/db/repos/page/page.repo';
++import { UserRole } from '../../common/helpers/types/permission';
+ 
+ @UseGuards(JwtAuthGuard)
+ @Controller('search')
+@@ -88,7 +89,10 @@ export class SearchController {
+     @AuthUser() user: User,
+     @AuthWorkspace() workspace: Workspace,
+   ) {
+-    return this.searchService.searchSuggestions(dto, user.id, workspace.id);
++    return this.searchService.searchSuggestions(dto, user.id, workspace.id, {
++      restrictToSharedSpaces:
++        user.role !== UserRole.OWNER && user.role !== UserRole.ADMIN,
++    });
+   }
+ 
+   @Public()
+diff --git a/apps/server/src/core/search/search.service.ts b/apps/server/src/core/search/search.service.ts
+index 4e548dd..27c92bf 100644
+--- a/apps/server/src/core/search/search.service.ts
++++ b/apps/server/src/core/search/search.service.ts
+@@ -236,16 +236,19 @@ export class SearchService {
+     suggestion: SearchSuggestionDTO,
+     userId: string,
+     workspaceId: string,
++    // Neo: members only find the people and groups of the spaces they are in.
++    opts?: { restrictToSharedSpaces?: boolean },
+   ) {
+     let users = [];
+     let groups = [];
+     let pages = [];
++    const sharedSpaceIds = this.spaceMemberRepo.getUserSpaceIdsQuery(userId);
+ 
+     const limit = suggestion?.limit || 10;
+     const query = suggestion.query.toLowerCase().trim();
+ 
+     if (suggestion.includeUsers) {
+-      const userQuery = this.db
++      let userQuery = this.db
+         .selectFrom('users')
+         .select(['id', 'name', 'email', 'avatarUrl'])
+         .where('workspaceId', '=', workspaceId)
+@@ -262,11 +265,42 @@ export class SearchService {
+         )
+         .limit(limit);
+ 
++      if (opts?.restrictToSharedSpaces) {
++        userQuery = userQuery.where((eb) =>
++          eb.or([
++            eb('users.id', '=', userId),
++            eb(
++              'users.id',
++              'in',
++              eb
++                .selectFrom('spaceMembers')
++                .select('spaceMembers.userId')
++                .where('spaceMembers.spaceId', 'in', sharedSpaceIds)
++                .where('spaceMembers.userId', 'is not', null)
++                .$narrowType<{ userId: string }>(),
++            ),
++            eb(
++              'users.id',
++              'in',
++              eb
++                .selectFrom('spaceMembers')
++                .innerJoin(
++                  'groupUsers',
++                  'groupUsers.groupId',
++                  'spaceMembers.groupId',
++                )
++                .select('groupUsers.userId')
++                .where('spaceMembers.spaceId', 'in', sharedSpaceIds),
++            ),
++          ]),
++        );
++      }
++
+       users = await userQuery.execute();
+     }
+ 
+     if (suggestion.includeGroups) {
+-      groups = await this.db
++      let groupQuery = this.db
+         .selectFrom('groups')
+         .select(['id', 'name', 'description'])
+         .where((eb) =>
+@@ -277,8 +311,34 @@ export class SearchService {
+           ),
+         )
+         .where('workspaceId', '=', workspaceId)
+-        .limit(limit)
+-        .execute();
++        .limit(limit);
++
++      if (opts?.restrictToSharedSpaces) {
++        groupQuery = groupQuery.where((eb) =>
++          eb.or([
++            eb(
++              'groups.id',
++              'in',
++              eb
++                .selectFrom('groupUsers')
++                .select('groupUsers.groupId')
++                .where('groupUsers.userId', '=', userId),
++            ),
++            eb(
++              'groups.id',
++              'in',
++              eb
++                .selectFrom('spaceMembers')
++                .select('spaceMembers.groupId')
++                .where('spaceMembers.spaceId', 'in', sharedSpaceIds)
++                .where('spaceMembers.groupId', 'is not', null)
++                .$narrowType<{ groupId: string }>(),
++            ),
++          ]),
++        );
++      }
++
++      groups = await groupQuery.execute();
+     }
+ 
+     if (suggestion.includePages) {

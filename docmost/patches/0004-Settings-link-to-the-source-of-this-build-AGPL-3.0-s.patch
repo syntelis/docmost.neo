@@ -1,0 +1,32 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Damian Moser <damian.d.moser@gmail.com>
+Subject: [PATCH 4/4] Settings: link to the source of this build (AGPL-3.0
+ section 13)
+
+---
+ apps/client/src/components/settings/app-version.tsx | 12 ++++++++++++
+ 1 file changed, 12 insertions(+)
+
+diff --git a/apps/client/src/components/settings/app-version.tsx b/apps/client/src/components/settings/app-version.tsx
+index 5ba9ce2..9d44b29 100644
+--- a/apps/client/src/components/settings/app-version.tsx
++++ b/apps/client/src/components/settings/app-version.tsx
+@@ -54,6 +54,18 @@ export default function AppVersion() {
+           </Text>
+         </Indicator>
+       </Tooltip>
++      {/* AGPL-3.0 section 13: offer the source of this modified version. */}
++      <Text
++        size="xs"
++        c="dimmed"
++        component="a"
++        href="https://github.com/syntelis/docmost.neo"
++        target="_blank"
++        rel="noopener noreferrer"
++        style={{ display: "block" }}
++      >
++        {t("Source code (AGPL-3.0)")}
++      </Text>
+     </div>
+   );
+ }

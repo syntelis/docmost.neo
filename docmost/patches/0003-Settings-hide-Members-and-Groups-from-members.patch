@@ -1,0 +1,41 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Damian Moser <damian.d.moser@gmail.com>
+Subject: [PATCH 3/4] Settings: hide Members and Groups from members
+
+---
+ .../src/components/settings/settings-sidebar.tsx  | 15 +++++++++++++--
+ 1 file changed, 13 insertions(+), 2 deletions(-)
+
+diff --git a/apps/client/src/components/settings/settings-sidebar.tsx b/apps/client/src/components/settings/settings-sidebar.tsx
+index 5039b37..ccb1011 100644
+--- a/apps/client/src/components/settings/settings-sidebar.tsx
++++ b/apps/client/src/components/settings/settings-sidebar.tsx
+@@ -89,7 +89,13 @@ const groupedData: DataGroup[] = [
+     heading: "Workspace",
+     items: [
+       { label: "General", icon: IconSettings, path: "/settings/workspace" },
+-      { label: "Members", icon: IconUsers, path: "/settings/members" },
++      // Neo: only admins list the workspace's members and groups.
++      {
++        label: "Members",
++        icon: IconUsers,
++        path: "/settings/members",
++        role: "admin",
++      },
+       {
+         label: "Billing",
+         icon: IconCoin,
+@@ -104,7 +110,12 @@ const groupedData: DataGroup[] = [
+         feature: Feature.SECURITY_SETTINGS,
+         role: "admin",
+       },
+-      { label: "Groups", icon: IconUsersGroup, path: "/settings/groups" },
++      {
++        label: "Groups",
++        icon: IconUsersGroup,
++        path: "/settings/groups",
++        role: "admin",
++      },
+       { label: "Spaces", icon: IconSpaces, path: "/settings/spaces" },
+       { label: "Public sharing", icon: IconWorld, path: "/settings/sharing" },
+       {

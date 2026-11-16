@@ -1,0 +1,26 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Damian Moser <damian.d.moser@gmail.com>
+Subject: [PATCH 1/4] Members cannot list workspace members, invitations or
+ groups
+
+---
+ .../src/core/casl/abilities/workspace-ability.factory.ts     | 5 +++--
+ 1 file changed, 3 insertions(+), 2 deletions(-)
+
+diff --git a/apps/server/src/core/casl/abilities/workspace-ability.factory.ts b/apps/server/src/core/casl/abilities/workspace-ability.factory.ts
+index 683cf4b..561b069 100644
+--- a/apps/server/src/core/casl/abilities/workspace-ability.factory.ts
++++ b/apps/server/src/core/casl/abilities/workspace-ability.factory.ts
+@@ -67,9 +67,10 @@ function buildWorkspaceMemberAbility() {
+     createMongoAbility,
+   );
+   can(WorkspaceCaslAction.Read, WorkspaceCaslSubject.Settings);
+-  can(WorkspaceCaslAction.Read, WorkspaceCaslSubject.Member);
++  // Neo: members do not list the workspace's members, invitations or groups.
++  // They still see the people of the spaces they are in (space members,
++  // mentions, search suggestions).
+   can(WorkspaceCaslAction.Read, WorkspaceCaslSubject.Space);
+-  can(WorkspaceCaslAction.Read, WorkspaceCaslSubject.Group);
+   can(WorkspaceCaslAction.Manage, WorkspaceCaslSubject.Attachment);
+   can(WorkspaceCaslAction.Create, WorkspaceCaslSubject.API);
+ 

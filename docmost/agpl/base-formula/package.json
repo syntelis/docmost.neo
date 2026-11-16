@@ -1,0 +1,12 @@
+{
+  "name": "@docmost/base-formula",
+  "private": true,
+  "license": "AGPL-3.0-only",
+  "description": "Empty stand-in for Docmost's enterprise base-formula package, which only enterprise code uses. See README.md of docmost.neo.",
+  "scripts": {
+    "build": "node build.cjs"
+  },
+  "main": "dist/index.server.js",
+  "types": "dist/index.server.d.ts",
+  "dependencies": {}
+}
