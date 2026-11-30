@@ -41,6 +41,29 @@ enabled = true
 
 Then update and activate (`neo update`, `neo activate`, or the buttons in the web UI).
 
+### A second Docmost
+
+Add the plugin a second time with a prefix to get a second, separate Docmost: its own address, database, files and people, with the same setup as Neo's Docmost (sign-in through tinyauth, MCP server, space admin sync) and the same AGPL build.
+
+```toml
+[core.plugins.docmost-agpl-dev]
+url = "github:syntelis/docmost.neo"
+prefix = "dev"
+
+[services.dev-docmost]
+enabled = true
+# appSecret and dbPassword: press Generate in the web UI
+```
+
+It runs at `https://dev-docmost.<domain>` as the containers `dev-docmost`, `dev-docmost-db`, `dev-docmost-redis`, `dev-docmost-sso` and `dev-docmost-mcp`, with its data in `<appdata>/dev-docmost`. Its image is loaded by `dev-docmost-agpl-image` as `dev-docmost-agpl:<nix hash>`. Each prefix gives one more Docmost.
+
+How the copies differ:
+
+- The copy **without** a prefix has the service `docmost-agpl` and replaces the image of Neo's built-in `docmost` service. Neo has that service once per machine.
+- A copy **with** a prefix has the service `<prefix>-docmost` instead (`modules/services/docmost/`): a copy of Neo's `nix/services/docmost/` with every name through `plugin.name`, running the image built here. It does not need the copy without a prefix, nor Neo's Docmost.
+
+That copy must follow Neo's changes to its Docmost. The `/update` skill compares the two after each Neo update, and `nix flake check` (`checks.copies`, [`modules/checks.nix`](modules/checks.nix)) evaluates a system with both kinds of copies.
+
 Docmost is compiled by Nix ([`docmost/package.nix`](docmost/package.nix)) as part of the system, so it happens when the system is built (`neo update` / `neo build`), not when it is activated. A build that fails stops the update before anything changes. The build needs a few GB of RAM and some minutes the first time; the npm packages are fetched by a fixed-output derivation pinned in [`docmost/pnpm-deps.hash`](docmost/pnpm-deps.hash).
 
 On activation, `docmost-agpl-image` (a oneshot before `docker-docmost`) only loads the finished image into Docker as `docmost-agpl:<nix hash>`, which the Docmost container runs, and removes older ones. Switching an existing Docmost to this build keeps all data: the database migrations are the same.
@@ -61,7 +84,7 @@ nix run .#test              # build the image, run the API tests on localhost
 # raise docmost/syntelis-version, commit, tag v<version>, push
 ```
 
-In Claude Code, the `/release` skill ([`.claude/skills/release`](.claude/skills/release/SKILL.md)) does all of it, including fixing patches that no longer apply.
+In Claude Code, the `/update` skill ([`.claude/skills/update`](.claude/skills/update/SKILL.md)) does the update and the checks, including fixing patches that no longer apply and moving to the newest Neo (with its Docmost changes ported to `modules/services/docmost/`). The `/release` skill ([`.claude/skills/release`](.claude/skills/release/SKILL.md)) runs it, then raises the version, tags and pushes.
 
 `update` rewrites the tag in `modules/inputs.nix`, regenerates `flake.nix`, relocks the `docmost` input, builds `.#source` and recomputes `docmost/pnpm-deps.hash` (`nix run .#pnpm-hash`). That build removes the enterprise code and applies every patch without fuzz, so it fails right there if a patch no longer fits or upstream added enterprise code somewhere new.
 
@@ -97,7 +120,7 @@ Same flow: clone Docmost at the pinned tag (`grep docmost/docmost modules/inputs
 | `nix run .#pnpm-hash` | Recomputes `docmost/pnpm-deps.hash` after `pnpm-lock.yaml` changed |
 | `nix run .#test` | Builds the image with Nix, loads it and runs [`tests/members.py`](tests/members.py) against it with throwaway Postgres and Redis containers on `127.0.0.1:3999` (`TEST_PORT` to change, `TEST_KEEP=1` to leave it running) |
 | `nix run .#update` | Moves to the latest stable Docmost release, builds `.#source`, updates the pnpm hash |
-| `nix flake check` | `.#source` plus Neo's plugin checks |
+| `nix flake check` | `.#source`, Neo's plugin checks, and `copies`: the system with the plugin twice (no prefix + `dev`) |
 | `nix fmt` | Formats the Nix files |
 
 Running the tests against the official image (`python3 tests/members.py docmost/docmost:<version>`) shows the leak the patches close: the member checks fail.
@@ -111,8 +134,12 @@ Running the tests against the official image (`python3 tests/members.py docmost/
 | `docmost/patches/` | Our changes to Docmost, applied in order |
 | `docmost/agpl/client-ee/` | AGPL stand-ins for the web app's enterprise modules |
 | `docmost/agpl/base-formula/` | Empty AGPL stand-in for the enterprise `@docmost/base-formula` package |
-| `modules/services/docmost-agpl/` | The Neo service: options and the unit that loads the image |
+| `docmost/image-unit.nix` | The image and the unit that loads it into Docker, for both services |
+| `modules/services/docmost-agpl/` | Copy without a prefix: points Neo's Docmost at the image |
+| `modules/services/docmost/` | Copy with a prefix: a whole Docmost (`<prefix>-docmost`), adapted from Neo's |
+| `modules/checks.nix` | `checks.copies` |
 | `modules/packages.nix` | `source`, `docmost`, `image`, `update`, `pnpm-hash`, `test` |
+| `.claude/skills/update/` | The update procedure (Docmost, patches, Neo) for Claude Code |
 | `.claude/skills/release/` | The release procedure for Claude Code |
 | `tests/members.py` | API tests |
 

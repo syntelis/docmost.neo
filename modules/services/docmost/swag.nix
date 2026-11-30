@@ -1,0 +1,145 @@
+# Reverse proxy of <prefix>-docmost (see default.nix), copied from Neo's built-in
+# Docmost (MIT, see NOTICE) with every name through plugin.name.
+#
+# Docmost reverse proxy for SWAG.
+# UI protected by tinyauth; /api/health bypasses via publicPaths.
+# proxy.conf already sets Upgrade/Connection for WebSockets — do not re-set them.
+#
+# With sso + tinyauth, /login goes to the docmost-sso bridge (after tinyauth),
+# which answers with Docmost's authToken cookie and a redirect. Docmost's own
+# password, setup and invite flows are closed: accounts and passwords belong
+# to the bridge. Auth stays in the access phase: like rustical, try_files
+# (content phase) jumps to the named location after tinyauth succeeded.
+#
+# With mcp, /mcp, the OAuth metadata, register and token endpoints go to
+# docmost-mcp without tinyauth (MCP clients cannot follow a login page; /mcp
+# checks its own bearer tokens). Only /mcp/oauth/authorize, which the user
+# opens in a browser, is behind tinyauth, like /login.
+{...}: {
+  neoPlugin.modules.docmost-stack-swag = {
+    config,
+    lib,
+    plugin,
+    ...
+  }: let
+    name = plugin.name "docmost";
+    cfg = config.neo.services.${name};
+    tinyauthCfg = config.neo.services.tinyauth;
+    ssoActive = cfg.sso && cfg.auth.enabled && tinyauthCfg.enabled;
+    mcpActive = ssoActive && cfg.mcp;
+    # Must match default.nix.
+    swagKey = lib.neo.secrets.sha256 "${cfg.appSecret or ""}:${name}-sso-swag";
+    # The key header is derived from appSecret: a rendered snippet (secrets).
+    keyHeader = lib.neo.secrets.swagSnippet config "${name}-sso-key" ''
+      proxy_set_header X-Neo-SSO-Key "${swagKey}";
+    '';
+    auth = lib.neo.authBlock config cfg;
+    authLoc = lib.neo.authLocations config cfg;
+    proxyCore = lib.neo.swagUpstream {
+      app = name;
+      port = cfg.port;
+    };
+    mcpCore = ''
+      include /config/nginx/proxy.conf;
+      include /config/nginx/resolver.conf;
+      set $upstream_app ${name}-mcp;
+      set $upstream_port 8081;
+      proxy_pass http://$upstream_app:$upstream_port;
+    '';
+    mcpConf = ''
+      location = /mcp {
+        ${mcpCore}
+        # Answers are single JSON bodies, but do not hold back streamed ones.
+        proxy_buffering off;
+      }
+
+      location ~ ^/(\.well-known/oauth-(protected-resource(/mcp)?|authorization-server)|mcp/oauth/(register|token))$ {
+        ${mcpCore}
+      }
+
+      location = /mcp/oauth/authorize {
+        ${auth}
+        try_files /__docmost_mcp_no_such_file @docmost_mcp_authorize;
+      }
+
+      location @docmost_mcp_authorize {
+        internal;
+        # proxy.conf rewrites http:// redirects to https://, which breaks
+        # loopback OAuth callbacks (http://localhost:<port>/callback). The first
+        # matching mapping wins, so keep those as they are; "off" cannot be
+        # combined with proxy.conf's mapping (nginx emerg: duplicate).
+        proxy_redirect ~^(http://(localhost|127\.0\.0\.1|\[::1\])([:/?].*)?)$ $1;
+        ${mcpCore}
+        ${keyHeader.include}
+        proxy_set_header Remote-User $user;
+        proxy_set_header Remote-Email $email;
+        proxy_set_header Remote-Name $name;
+        proxy_set_header Remote-Groups $groups;
+      }
+    '';
+    ssoConf = lib.neo.mkSwagServer {
+      inherit cfg;
+      # Wiki attachments / page assets can be large.
+      maxBodySize = "100M";
+      # Streamproxy/rathole terminates on SWAG :8443 (PROXY protocol).
+      extra = ''
+        absolute_redirect off;
+        port_in_redirect off;
+      '';
+      body = ''
+          location = /login {
+            ${auth}
+            try_files /__docmost_sso_no_such_file @docmost_sso;
+          }
+
+          location @docmost_sso {
+            internal;
+            include /config/nginx/proxy.conf;
+            include /config/nginx/resolver.conf;
+            set $upstream_app ${name}-sso;
+            set $upstream_port 8080;
+            ${keyHeader.include}
+            proxy_set_header Remote-User $user;
+            proxy_set_header Remote-Email $email;
+            proxy_set_header Remote-Name $name;
+            proxy_set_header Remote-Groups $groups;
+            proxy_pass http://$upstream_app:$upstream_port;
+          }
+
+          # Password sign-in, setup and invite acceptance: only the bridge
+          # (straight to <name>:3000 on the internal network) may use these.
+          location ~ ^/api/(auth/(login|setup|change-password|forgot-password|password-reset)|workspace/invites/accept)$ {
+            return 403;
+          }
+
+          # Their pages: back to tinyauth sign-in.
+          location ~ ^/(setup|signup|forgot-password|password-reset|invites)(/|$) {
+            return 302 /login;
+          }
+
+          ${lib.optionalString mcpActive mcpConf}
+          location / {
+        ${proxyCore} ${auth}
+          }
+
+          ${authLoc}
+      '';
+    };
+  in
+    lib.optionalAttrs (plugin.prefix != "") {
+      config.neo.core.secrets.templates = lib.mkIf (cfg.enabled && ssoActive) keyHeader.templates;
+
+      config.neo.services.${name}.proxyConf = lib.mkDefault (
+        if ssoActive
+        then ssoConf
+        else
+          lib.neo.mkSubdomainProxyConf {
+            inherit config cfg;
+            upstream = name;
+            port = cfg.port;
+            # Wiki attachments / page assets can be large.
+            maxBodySize = "100M";
+          }
+      );
+    };
+}

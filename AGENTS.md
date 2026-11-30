@@ -4,11 +4,15 @@ This repo is a **Neo plugin**: a Nix flake that adds services to a Neo homeserve
 
 ## This plugin: Docmost from AGPL code only
 
-`docmost-agpl` builds Docmost on the server from `docmost/source.nix` (upstream release from the `docmost` input, enterprise code removed, `docmost/agpl/` stand-ins, `docmost/patches/` applied) and points Neo's built-in `docmost` service at that image. Read `README.md` first.
+Docmost is built with Nix from `docmost/source.nix` (upstream release from the `docmost` input, enterprise code removed, `docmost/agpl/` stand-ins, `docmost/patches/` applied). Read `README.md` first.
+
+- **Copy without a prefix:** `docmost-agpl` (`modules/services/docmost-agpl/`) points Neo's built-in `docmost` service at that image.
+- **Copy with a prefix:** `<prefix>-docmost` (`modules/services/docmost/`) is a whole Docmost of its own: Neo's `nix/services/docmost/` copied (MIT, see `NOTICE`) with every name through `plugin.name`. Both modules return nothing in the other kind of copy (`plugin.prefix`). Keep that copy in step with Neo: the `/update` skill diffs Neo's Docmost after each Neo update.
 
 - **License:** everything here is AGPL-3.0-only. Never copy code from Docmost's enterprise directories (`apps/client/src/ee`, `packages/ee`, `packages/base-formula`, the server `ee` submodule); stand-ins are written from how AGPL code uses a name, nothing else. `source.nix` fails on any file that still carries the Enterprise License.
 - **Patches:** one concern per patch in `docmost/patches/`, made with `git format-patch` against the pinned tag (README → "Change or add a patch"). They apply without fuzz.
-- **Updates:** `nix run .#update` (latest stable tag, relock, `.#source`), then `nix run .#test` (image build + API tests on localhost). Do not hand-edit the tag elsewhere.
+- **Updates:** the `/update` skill. By hand: `nix run .#update` (latest stable tag, relock, `.#source`), `nix flake update neo` (then port Neo's Docmost changes), `nix flake check`, `nix run .#test` (image build + API tests on localhost). Do not hand-edit the tag elsewhere.
+- **Checks:** `neo-plugin-instances` only switches on services of the copy without a prefix, so it does not cover `<prefix>-docmost`; `checks.copies` (`modules/checks.nix`) does.
 - **Tests:** `tests/members.py` covers what members can see. Add a check for every behaviour a patch adds.
 
 ## Before you change anything
@@ -49,7 +53,7 @@ This repo is a **Neo plugin**: a Nix flake that adds services to a Neo homeserve
 ## Check
 
 ```bash
-nix fmt && nix flake check      # neo-plugin-instances: fails on names that skip plugin.name
+nix fmt docmost modules && nix flake check   # neo-plugin-instances + copies (plain `nix fmt` waits on stdin)
 ```
 
 Then run it on a Neo VM or host: `$NEO/docs/PLUGIN-DEVELOPMENT.md` → Development loop and Verify on the host.

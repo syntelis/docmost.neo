@@ -13,8 +13,11 @@
     formatter = pkgs.alejandra;
   };
   # docmost-agpl replaces the image of Neo's built-in Docmost, which exists once
-  # per machine, so two copies of this plugin cannot both run it.
+  # per machine, so only the copy without a prefix has it (copies with a prefix
+  # run <prefix>-docmost instead). neo-plugin-instances would switch it on in
+  # its prefixed copies, where it does not exist. checks.copies
+  # (modules/checks.nix) covers both kinds of copies instead.
   neoPlugin = lib.optionalAttrs (options.neoPlugin ? checkExclude) {
-    checkExclude = ["docmost-agpl"];
+    checkExclude = ["docmost-agpl" "docmost-agpl-option"];
   };
 }

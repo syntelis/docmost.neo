@@ -25,7 +25,8 @@ Docmost
   or endorsed by Docmost, Inc.
 
 Neo plugin template (flake.nix, modules/imports.nix, modules/nixos.nix,
-AGENTS.md)
+AGENTS.md) and Neo's Docmost service (modules/services/docmost/: the Nix
+modules, sso.py and mcp.py, adapted from nix/services/docmost)
   Copyright (c) 2025 Damian Moser and the Neo contributors
   https://github.com/madebydamo/neo, MIT License:
 
@@ -47,5 +48,6 @@ AGENTS.md)
   OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
   SOFTWARE.
 
-Docmost icon (modules/services/docmost-agpl/icon.png)
+Docmost icon (modules/services/docmost-agpl/icon.png,
+modules/services/docmost/icon.png)
   Docmost's logo, used to identify the software it builds.
