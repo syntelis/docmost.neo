@@ -172,6 +172,7 @@
               // lib.neo.mkSystemdTimers (optionals ssoActive ["${name}-space-admins"])
               // lib.neo.mkAppdata "${config.neo.core.volumes.appdata}/${name}"
               // lib.neo.mkServiceMeta {
+                ownLogin = "Docmost${plugin.label} accounts";
                 category = "Files";
                 license = {
                   spdx = "AGPL-3.0-only";

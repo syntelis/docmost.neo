@@ -39,16 +39,16 @@
     "docmost": {
       "flake": false,
       "locked": {
-        "lastModified": 1792935737,
-        "narHash": "sha256-dLueq/8dmhjQnvsPsCmsmnll32JIOI5+sOFhFh19J+Y=",
+        "lastModified": 1795206333,
+        "narHash": "sha256-MUc0CA/AwGLOGJRbA/BuBgUHbdnulOla2S8GOqTJipY=",
         "owner": "docmost",
         "repo": "docmost",
-        "rev": "6d117f8c52e54e810d5931f153eb2d31c904efb3",
+        "rev": "ac6ef60473403cbd519045cbd6046e2e8145e6f6",
         "type": "github"
       },
       "original": {
         "owner": "docmost",
-        "ref": "v0.97.0",
+        "ref": "v0.98.0",
         "repo": "docmost",
         "type": "github"
       }
@@ -227,11 +227,11 @@
         "pyproject-nix": "pyproject-nix"
       },
       "locked": {
-        "lastModified": 1794824339,
-        "narHash": "sha256-DuhtkaS+hdMwyJx8cNT47diGY8OkNHMRBR27N5zaDfc=",
+        "lastModified": 1795889262,
+        "narHash": "sha256-wEE0ufXclnb5Kb553DuDn6qiy5zx1gC3jkR+l/I0i1Y=",
         "owner": "madebydamo",
         "repo": "neo",
-        "rev": "15be2b29f71b6823d6bcb8a4884c1238ad22bc19",
+        "rev": "96dcf89ce33ba975e84ee22fbaa4e703c3d69a47",
         "type": "github"
       },
       "original": {

@@ -1,6 +1,7 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Damian Moser <damian.d.moser@gmail.com>
-Subject: [PATCH 1/4] Members cannot list workspace members, invitations or
+Date: Mon, 30 Nov 2026 11:08:17 +0100
+Subject: [PATCH 1/5] Members cannot list workspace members, invitations or
  groups
 
 ---
@@ -8,7 +9,7 @@ Subject: [PATCH 1/4] Members cannot list workspace members, invitations or
  1 file changed, 3 insertions(+), 2 deletions(-)
 
 diff --git a/apps/server/src/core/casl/abilities/workspace-ability.factory.ts b/apps/server/src/core/casl/abilities/workspace-ability.factory.ts
-index 683cf4b..561b069 100644
+index 683cf4b6..561b069d 100644
 --- a/apps/server/src/core/casl/abilities/workspace-ability.factory.ts
 +++ b/apps/server/src/core/casl/abilities/workspace-ability.factory.ts
 @@ -67,9 +67,10 @@ function buildWorkspaceMemberAbility() {

@@ -1,5 +1,6 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Damian Moser <damian.d.moser@gmail.com>
+Date: Mon, 30 Nov 2026 11:08:17 +0100
 Subject: [PATCH 5/5] UI: hide features this build does not include
 
 Menu entries, buttons and settings for features this build leaves out
@@ -8,21 +9,20 @@ They are now left out. Behaviour is unchanged where a feature is
 available.
 ---
  .../src/components/common/export-modal.tsx    | 26 +++--
- .../layouts/global/global-sidebar.tsx         | 59 ++++-------
- .../components/settings/settings-sidebar.tsx  | 44 ++-------
- .../comment/components/comment-menu.tsx       | 40 +++-----
- .../groups/more-inserts-group.tsx             | 60 +++---------
- .../components/slash-menu/command-list.tsx    | 50 ++++------
+ .../layouts/global/global-sidebar.tsx         | 69 +++++--------
+ .../components/settings/settings-sidebar.tsx  | 53 ++--------
+ .../groups/more-inserts-group.tsx             | 91 ++++++-----------
+ .../components/slash-menu/command-list.tsx    | 46 ++++-----
  .../components/integration-row.tsx            | 24 +++--
  .../page/components/page-import-modal.tsx     | 97 ++++++++-----------
  .../components/appearance-settings.tsx        | 82 ++++++++--------
  .../space/components/settings-modal.tsx       |  6 +-
  .../components/sidebar/space-sidebar.tsx      | 23 ++---
  .../settings/workspace/workspace-settings.tsx | 20 +++-
- 12 files changed, 203 insertions(+), 328 deletions(-)
+ 11 files changed, 209 insertions(+), 328 deletions(-)
 
 diff --git a/apps/client/src/components/common/export-modal.tsx b/apps/client/src/components/common/export-modal.tsx
-index bbd58b6..f8510e1 100644
+index 4822f002..a73c9251 100644
 --- a/apps/client/src/components/common/export-modal.tsx
 +++ b/apps/client/src/components/common/export-modal.tsx
 @@ -6,7 +6,6 @@ import {
@@ -30,18 +30,18 @@ index bbd58b6..f8510e1 100644
    Switch,
    Divider,
 -  Tooltip,
-   Badge,
  } from "@mantine/core";
  import {
-@@ -20,7 +19,6 @@ import { exportSpace } from "@/features/space/services/space-service";
+   exportPage,
+@@ -20,7 +19,6 @@ import { getApiErrorMessage } from "@/lib/api-error";
  import { useTranslation } from "react-i18next";
  import { Feature } from "@/ee/features";
  import { useHasFeature } from "@/ee/hooks/use-feature";
 -import { useUpgradeLabel } from "@/ee/hooks/use-upgrade-label";
+ import { UpgradeBadge } from "@/ee/components/upgrade-badge";
  
  interface ExportModalProps {
-   id: string;
-@@ -40,7 +38,6 @@ export default function ExportModal({
+@@ -41,7 +39,6 @@ export default function ExportModal({
    const [includeAttachments, setIncludeAttachments] = useState<boolean>(false);
    const [isExporting, setIsExporting] = useState<boolean>(false);
    const { t } = useTranslation();
@@ -49,7 +49,7 @@ index bbd58b6..f8510e1 100644
    const isDocx = format === ExportFormat.Docx;
    const docxEntitled = useHasFeature(Feature.DOCX_EXPORT);
    const blockedByLicense = isDocx && !docxEntitled;
-@@ -164,16 +161,14 @@ export default function ExportModal({
+@@ -165,16 +162,14 @@ export default function ExportModal({
              <Button onClick={onClose} variant="default">
                {t("Cancel")}
              </Button>
@@ -74,7 +74,7 @@ index bbd58b6..f8510e1 100644
            </Group>
          </Modal.Body>
        </Modal.Content>
-@@ -198,8 +193,9 @@ function ExportFormatSelection({
+@@ -199,8 +194,9 @@ function ExportFormatSelection({
    const data = [
      { value: "markdown", label: "Markdown" },
      { value: "html", label: "HTML" },
@@ -87,17 +87,17 @@ index bbd58b6..f8510e1 100644
    ];
  
 diff --git a/apps/client/src/components/layouts/global/global-sidebar.tsx b/apps/client/src/components/layouts/global/global-sidebar.tsx
-index 5ec322a..2bde734 100644
+index d7631247..db318cf1 100644
 --- a/apps/client/src/components/layouts/global/global-sidebar.tsx
 +++ b/apps/client/src/components/layouts/global/global-sidebar.tsx
 @@ -1,5 +1,5 @@
  import { useEffect, useState } from "react";
--import { ScrollArea, Text, Divider, Modal, UnstyledButton, Tooltip } from "@mantine/core";
-+import { ScrollArea, Text, Divider, Modal, UnstyledButton } from "@mantine/core";
+-import { ScrollArea, Text, Divider, Modal, UnstyledButton, Tooltip, Badge } from "@mantine/core";
++import { ScrollArea, Text, Divider, Modal, UnstyledButton, Badge } from "@mantine/core";
  import {
    IconHome,
    IconClock,
-@@ -23,7 +23,6 @@ import { CustomAvatar } from "@/components/ui/custom-avatar";
+@@ -31,7 +31,6 @@ import { CustomAvatar } from "@/components/ui/custom-avatar";
  import { AvatarIconType } from "@/features/attachments/types/attachment.types";
  import { useHasFeature } from "@/ee/hooks/use-feature";
  import { Feature } from "@/ee/features";
@@ -105,29 +105,40 @@ index 5ec322a..2bde734 100644
  
  export default function GlobalSidebar() {
    const { t } = useTranslation();
-@@ -32,17 +31,14 @@ export default function GlobalSidebar() {
+@@ -40,7 +39,6 @@ export default function GlobalSidebar() {
    const [mobileSidebarOpened] = useAtom(mobileSidebarAtom);
    const toggleMobileSidebar = useToggleSidebar(mobileSidebarAtom);
    const hasTemplates = useHasFeature(Feature.TEMPLATES);
 -  const upgradeLabel = useUpgradeLabel();
    const mainNavItems = [
      { label: "Home", icon: IconHome, path: "/home" },
-     { label: "Favorites", icon: IconStar, path: "/favorites" },
-     { label: "Spaces", icon: IconLayoutGrid, path: "/spaces" },
+     {
+@@ -55,13 +53,17 @@ export default function GlobalSidebar() {
+       path: "/spaces",
+       prefetch: () => prefetchSpacesPage(),
+     },
 -    {
 -      label: "Templates",
 -      icon: IconTemplate,
 -      path: "/templates",
 -      disabled: !hasTemplates,
+-      prefetch: () => prefetchTemplates(),
 -    },
 +    // Left out when this build does not include templates.
 +    ...(hasTemplates
-+      ? [{ label: "Templates", icon: IconTemplate, path: "/templates" }]
++      ? [
++          {
++            label: "Templates",
++            icon: IconTemplate,
++            path: "/templates",
++            prefetch: () => prefetchTemplates(),
++          },
++        ]
 +      : []),
    ];
    const { data: favoriteSpacesData, isPending: isFavoritesPending } = useFavoritesQuery("space");
    const favoriteSpaces = favoriteSpacesData?.pages.flatMap((p) => p.items) ?? [];
-@@ -69,38 +65,19 @@ export default function GlobalSidebar() {
+@@ -88,39 +90,20 @@ export default function GlobalSidebar() {
      <div className={classes.navbar}>
        <ScrollArea w="100%" style={{ flex: 1 }}>
          <div className={classes.section}>
@@ -157,6 +168,7 @@ index 5ec322a..2bde734 100644
 -                aria-current={active === item.path ? "page" : undefined}
 -                to={item.path}
 -                onClick={handleNavClick}
+-                onMouseEnter={item.prefetch}
 -              >
 -                <item.icon className={classes.linkIcon} stroke={2} />
 -                <span>{t(item.label)}</span>
@@ -171,6 +183,7 @@ index 5ec322a..2bde734 100644
 +              aria-current={active === item.path ? "page" : undefined}
 +              to={item.path}
 +              onClick={handleNavClick}
++              onMouseEnter={item.prefetch}
 +            >
 +              <item.icon className={classes.linkIcon} stroke={2} />
 +              <span>{t(item.label)}</span>
@@ -180,7 +193,7 @@ index 5ec322a..2bde734 100644
  
          <Divider my="xs" />
 diff --git a/apps/client/src/components/settings/settings-sidebar.tsx b/apps/client/src/components/settings/settings-sidebar.tsx
-index ccb1011..830fb27 100644
+index d2b0991c..af9c596d 100644
 --- a/apps/client/src/components/settings/settings-sidebar.tsx
 +++ b/apps/client/src/components/settings/settings-sidebar.tsx
 @@ -1,5 +1,5 @@
@@ -190,15 +203,17 @@ index ccb1011..830fb27 100644
  import {
    IconUser,
    IconSettings,
-@@ -25,7 +25,6 @@ import useUserRole from "@/hooks/use-user-role.tsx";
+@@ -25,9 +25,7 @@ import { isCloud } from "@/lib/config.ts";
+ import useUserRole from "@/hooks/use-user-role.tsx";
  import { useAtom } from "jotai";
  import { entitlementAtom } from "@/ee/entitlement/entitlement-atom";
+-import { workspaceAtom } from "@/features/user/atoms/current-user-atom.ts";
  import { Feature } from "@/ee/features";
 -import { useUpgradeLabel } from "@/ee/hooks/use-upgrade-label";
  import {
    prefetchApiKeyManagement,
    prefetchApiKeys,
-@@ -135,6 +134,7 @@ const groupedData: DataGroup[] = [
+@@ -149,6 +147,7 @@ const groupedData: DataGroup[] = [
          label: "AI settings",
          icon: IconSparkles,
          path: "/settings/ai",
@@ -206,15 +221,16 @@ index ccb1011..830fb27 100644
          role: "admin",
        },
        {
-@@ -172,7 +172,6 @@ export default function SettingsSidebar() {
+@@ -185,8 +184,6 @@ export default function SettingsSidebar() {
    const { goBack } = useSettingsNavigation();
    const { isAdmin, isOwner } = useUserRole();
    const [entitlements] = useAtom(entitlementAtom);
+-  const [workspace] = useAtom(workspaceAtom);
 -  const upgradeLabel = useUpgradeLabel();
    const [mobileSidebarOpened] = useAtom(mobileSidebarAtom);
    const toggleMobileSidebar = useToggleSidebar(mobileSidebarAtom);
  
-@@ -193,16 +192,15 @@ export default function SettingsSidebar() {
+@@ -207,23 +204,15 @@ export default function SettingsSidebar() {
      if (item.requiresInstalledIntegration && !installedIntegrations?.length) {
        return false;
      }
@@ -225,6 +241,13 @@ index ccb1011..830fb27 100644
  
 -  const isItemDisabled = (item: DataItem) => {
 -    if (!item.feature) return false;
+-    // a lapsed license must still reach the export switch to turn it off
+-    if (
+-      item.path === "/settings/security" &&
+-      workspace?.settings?.export?.disabled
+-    ) {
+-      return false;
+-    }
 -    return !hasFeature(item.feature);
 -  };
 -
@@ -236,7 +259,7 @@ index ccb1011..830fb27 100644
        return null;
      }
  
-@@ -260,34 +258,6 @@ export default function SettingsSidebar() {
+@@ -281,34 +270,6 @@ export default function SettingsSidebar() {
                break;
            }
  
@@ -271,104 +294,28 @@ index ccb1011..830fb27 100644
            return (
              <Link
                onMouseEnter={prefetchHandler}
-diff --git a/apps/client/src/features/comment/components/comment-menu.tsx b/apps/client/src/features/comment/components/comment-menu.tsx
-index eac2c36..36c50b8 100644
---- a/apps/client/src/features/comment/components/comment-menu.tsx
-+++ b/apps/client/src/features/comment/components/comment-menu.tsx
-@@ -1,4 +1,4 @@
--import { ActionIcon, Menu, Tooltip } from "@mantine/core";
-+import { ActionIcon, Menu } from "@mantine/core";
- import {
-   IconDots,
-   IconEdit,
-@@ -12,7 +12,6 @@ import { notifications } from "@mantine/notifications";
- import { useTranslation } from "react-i18next";
- import { useHasFeature } from "@/ee/hooks/use-feature";
- import { Feature } from "@/ee/features";
--import { useUpgradeLabel } from "@/ee/hooks/use-upgrade-label";
- import { useClipboard } from "@/hooks/use-clipboard";
- import { getAppUrl } from "@/lib/config";
- 
-@@ -39,7 +38,6 @@ function CommentMenu({
- }: CommentMenuProps) {
-   const { t } = useTranslation();
-   const canResolve = useHasFeature(Feature.COMMENT_RESOLUTION);
--  const upgradeLabel = useUpgradeLabel();
-   const clipboard = useClipboard({ timeout: 500 });
- 
-   const handleCopyLink = () => {
-@@ -79,28 +77,20 @@ function CommentMenu({
-             {t("Edit comment")}
-           </Menu.Item>
-         )}
--        {isParentComment &&
--          canManage &&
--          (canResolve ? (
--            <Menu.Item
--              onClick={onResolveComment}
--              leftSection={
--                isResolved ? (
--                  <IconCircleCheckFilled size={14} />
--                ) : (
--                  <IconCircleCheck size={14} />
--                )
--              }
--            >
--              {isResolved ? t("Re-open comment") : t("Resolve comment")}
--            </Menu.Item>
--          ) : (
--            <Tooltip label={upgradeLabel} position="left" withinPortal={false}>
--              <Menu.Item disabled leftSection={<IconCircleCheck size={14} />}>
--                {t("Resolve comment")}
--              </Menu.Item>
--            </Tooltip>
--          ))}
-+        {isParentComment && canManage && canResolve && (
-+          <Menu.Item
-+            onClick={onResolveComment}
-+            leftSection={
-+              isResolved ? (
-+                <IconCircleCheckFilled size={14} />
-+              ) : (
-+                <IconCircleCheck size={14} />
-+              )
-+            }
-+          >
-+            {isResolved ? t("Re-open comment") : t("Resolve comment")}
-+          </Menu.Item>
-+        )}
-         <Menu.Item
-           leftSection={<IconLink size={14} />}
-           onClick={handleCopyLink}
 diff --git a/apps/client/src/features/editor/components/fixed-toolbar/groups/more-inserts-group.tsx b/apps/client/src/features/editor/components/fixed-toolbar/groups/more-inserts-group.tsx
-index d2f8f1a..4ee253a 100644
+index c264407c..bbdb9152 100644
 --- a/apps/client/src/features/editor/components/fixed-toolbar/groups/more-inserts-group.tsx
 +++ b/apps/client/src/features/editor/components/fixed-toolbar/groups/more-inserts-group.tsx
-@@ -1,6 +1,6 @@
- import { FC } from "react";
- import type { Editor } from "@tiptap/react";
--import { ActionIcon, Badge, Menu, Tooltip } from "@mantine/core";
-+import { ActionIcon, Menu, Tooltip } from "@mantine/core";
- import {
-   IconAppWindow,
-   IconCalendar,
-@@ -36,7 +36,6 @@ import { useTranslation } from "react-i18next";
+@@ -39,8 +39,6 @@ import { useTranslation } from "react-i18next";
  import { insertBaseEmbedBlock } from "@/features/editor/components/base-embed/insert-base-embed";
  import { useHasFeature } from "@/ee/hooks/use-feature";
  import { Feature } from "@/ee/features";
 -import { useUpgradeLabel } from "@/ee/hooks/use-upgrade-label";
+-import { UpgradeBadge } from "@/ee/components/upgrade-badge";
+ import { isBetaBaseForms } from "@/lib/config.ts";
  
  interface Props {
-   editor: Editor;
-@@ -46,7 +45,6 @@ interface Props {
+@@ -51,7 +49,6 @@ interface Props {
  export const MoreInsertsGroup: FC<Props> = ({ editor, templateMode }) => {
-   const { t, i18n } = useTranslation();
+   const { t } = useTranslation();
    const hasBases = useHasFeature(Feature.BASES);
 -  const upgradeLabel = useUpgradeLabel();
  
    const setEmbed = (provider: string) =>
      editor.chain().focus().setEmbed({ provider }).run();
-@@ -119,49 +117,21 @@ export const MoreInsertsGroup: FC<Props> = ({ editor, templateMode }) => {
+@@ -127,69 +124,37 @@ export const MoreInsertsGroup: FC<Props> = ({ editor, templateMode }) => {
              {t("Synced block")}
            </Menu.Item>
          )}
@@ -379,13 +326,7 @@ index d2f8f1a..4ee253a 100644
 -              aria-disabled={!hasBases}
 -              closeMenuOnClick={hasBases}
 -              style={{ opacity: hasBases ? undefined : 0.7 }}
--              rightSection={
--                !hasBases && (
--                  <Badge size="xs" variant="light" color="gray">
--                    {t("Upgrade")}
--                  </Badge>
--                )
--              }
+-              rightSection={!hasBases && <UpgradeBadge />}
 -              onClick={() => {
 -                if (hasBases) insertBaseEmbedBlock(editor);
 -              }}
@@ -408,13 +349,7 @@ index d2f8f1a..4ee253a 100644
 -              aria-disabled={!hasBases}
 -              closeMenuOnClick={hasBases}
 -              style={{ opacity: hasBases ? undefined : 0.7 }}
--              rightSection={
--                !hasBases && (
--                  <Badge size="xs" variant="light" color="gray">
--                    {t("Upgrade")}
--                  </Badge>
--                )
--              }
+-              rightSection={!hasBases && <UpgradeBadge />}
 -              onClick={() => {
 -                if (hasBases) insertBaseEmbedBlock(editor, { template: "kanban" });
 -              }}
@@ -430,18 +365,59 @@ index d2f8f1a..4ee253a 100644
 +            {t("Kanban")}
 +          </Menu.Item>
          )}
+-        {!templateMode && (
+-          <Tooltip label={upgradeLabel} disabled={hasBases} position="right">
+-            <Menu.Item
+-              leftSection={<IconCalendarMonth size={16} />}
+-              aria-disabled={!hasBases}
+-              closeMenuOnClick={hasBases}
+-              style={{ opacity: hasBases ? undefined : 0.7 }}
+-              rightSection={!hasBases && <UpgradeBadge />}
+-              onClick={() => {
+-                if (hasBases) insertBaseEmbedBlock(editor, { template: "calendar" });
+-              }}
+-            >
+-              {t("Calendar")}
+-            </Menu.Item>
+-          </Tooltip>
++        {!templateMode && hasBases && (
++          <Menu.Item
++            leftSection={<IconCalendarMonth size={16} />}
++            onClick={() => insertBaseEmbedBlock(editor, { template: "calendar" })}
++          >
++            {t("Calendar")}
++          </Menu.Item>
+         )}
+-        {!templateMode && isBetaBaseForms() && (
+-          <Tooltip label={upgradeLabel} disabled={hasBases} position="right">
+-            <Menu.Item
+-              leftSection={<IconForms size={16} />}
+-              aria-disabled={!hasBases}
+-              closeMenuOnClick={hasBases}
+-              style={{ opacity: hasBases ? undefined : 0.7 }}
+-              rightSection={!hasBases && <UpgradeBadge />}
+-              onClick={() => {
+-                if (hasBases) insertBaseEmbedBlock(editor, { template: "form" });
+-              }}
+-            >
+-              {t("Form")}
+-            </Menu.Item>
+-          </Tooltip>
++        {!templateMode && isBetaBaseForms() && hasBases && (
++          <Menu.Item
++            leftSection={<IconForms size={16} />}
++            onClick={() => insertBaseEmbedBlock(editor, { template: "form" })}
++          >
++            {t("Form")}
++          </Menu.Item>
+         )}
  
          <Menu.Divider />
 diff --git a/apps/client/src/features/editor/components/slash-menu/command-list.tsx b/apps/client/src/features/editor/components/slash-menu/command-list.tsx
-index 885c056..42a1d26 100644
+index 372b84d1..1ef44511 100644
 --- a/apps/client/src/features/editor/components/slash-menu/command-list.tsx
 +++ b/apps/client/src/features/editor/components/slash-menu/command-list.tsx
-@@ -5,12 +5,10 @@ import {
- } from "@/features/editor/components/slash-menu/types";
- import {
-   ActionIcon,
--  Badge,
-   Group,
+@@ -9,7 +9,6 @@ import {
    Paper,
    ScrollArea,
    Text,
@@ -449,11 +425,12 @@ index 885c056..42a1d26 100644
    UnstyledButton,
    VisuallyHidden,
  } from "@mantine/core";
-@@ -19,7 +17,6 @@ import clsx from "clsx";
+@@ -18,8 +17,6 @@ import clsx from "clsx";
  import { useTranslation } from "react-i18next";
  import { useHasFeature } from "@/ee/hooks/use-feature";
  import { Feature } from "@/ee/features";
 -import { useUpgradeLabel } from "@/ee/hooks/use-upgrade-label";
+-import { UpgradeBadge } from "@/ee/components/upgrade-badge";
  
  const CommandList = ({
    items,
@@ -501,7 +478,7 @@ index 885c056..42a1d26 100644
    );
  
    useEffect(() => {
-@@ -145,7 +150,7 @@ const CommandList = ({
+@@ -146,7 +151,7 @@ const CommandList = ({
        >
          {(() => {
            let flatIndex = -1;
@@ -510,7 +487,7 @@ index 885c056..42a1d26 100644
            <div key={category} role="group" aria-label={category}>
              <Text c="dimmed" mb={4} fw={500} tt="capitalize">
                {category}
-@@ -153,24 +158,16 @@ const CommandList = ({
+@@ -154,24 +159,16 @@ const CommandList = ({
              {categoryItems.map((item: SlashMenuItemType) => {
                flatIndex += 1;
                const itemIndex = flatIndex;
@@ -536,16 +513,12 @@ index 885c056..42a1d26 100644
                  })}
                >
                  <Group wrap="nowrap">
-@@ -187,15 +184,8 @@ const CommandList = ({
+@@ -188,11 +185,8 @@ const CommandList = ({
                        {t(item.description)}
                      </Text>
                    </div>
 -
--                  {disabled && (
--                    <Badge size="xs" variant="light" color="gray">
--                      {t("Upgrade")}
--                    </Badge>
--                  )}
+-                  {disabled && <UpgradeBadge />}
                  </Group>
                </UnstyledButton>
 -              </Tooltip>
@@ -553,10 +526,10 @@ index 885c056..42a1d26 100644
              })}
            </div>
 diff --git a/apps/client/src/features/integration/components/integration-row.tsx b/apps/client/src/features/integration/components/integration-row.tsx
-index ab6e020..352de80 100644
+index d78a86ed..dba938de 100644
 --- a/apps/client/src/features/integration/components/integration-row.tsx
 +++ b/apps/client/src/features/integration/components/integration-row.tsx
-@@ -5,7 +5,6 @@ import {
+@@ -4,7 +4,6 @@ import {
    Button,
    Box,
    Stack,
@@ -564,14 +537,14 @@ index ab6e020..352de80 100644
  } from "@mantine/core";
  import { useTranslation } from "react-i18next";
  import {
-@@ -14,7 +13,6 @@ import {
+@@ -13,7 +12,6 @@ import {
  } from "../types/integration.types";
  import { getIntegrationIcon } from "./integration-icons";
  import { useHasFeature } from "@/ee/hooks/use-feature";
 -import { useUpgradeLabel } from "@/ee/hooks/use-upgrade-label";
  import { Feature } from "@/ee/features";
+ import { UpgradeBadge } from "@/ee/components/upgrade-badge";
  import { isCloud } from "@/lib/config.ts";
- 
 @@ -41,9 +39,12 @@ export default function IntegrationRow({
    const isInstalled = !!installation;
    const hasAccess = useHasFeature(definition.requiresFeature ?? "");
@@ -586,7 +559,7 @@ index ab6e020..352de80 100644
    return (
      <Box
        py="sm"
-@@ -84,16 +85,13 @@ export default function IntegrationRow({
+@@ -85,16 +86,13 @@ export default function IntegrationRow({
                {t("Uninstall")}
              </Button>
            ) : (
@@ -611,7 +584,7 @@ index ab6e020..352de80 100644
          </Group>
        </Group>
 diff --git a/apps/client/src/features/page/components/page-import-modal.tsx b/apps/client/src/features/page/components/page-import-modal.tsx
-index 3283ff7..a2db2be 100644
+index 3283ff79..a2db2bee 100644
 --- a/apps/client/src/features/page/components/page-import-modal.tsx
 +++ b/apps/client/src/features/page/components/page-import-modal.tsx
 @@ -5,7 +5,6 @@ import {
@@ -772,7 +745,7 @@ index 3283ff7..a2db2be 100644
  
        <Group justify="center" gap="xl" mih={150}>
 diff --git a/apps/client/src/features/public-space/components/appearance-settings.tsx b/apps/client/src/features/public-space/components/appearance-settings.tsx
-index 8bf4ea6..5720155 100644
+index 8bf4ea60..57201551 100644
 --- a/apps/client/src/features/public-space/components/appearance-settings.tsx
 +++ b/apps/client/src/features/public-space/components/appearance-settings.tsx
 @@ -2,7 +2,6 @@ import {
@@ -894,10 +867,10 @@ index 8bf4ea6..5720155 100644
        {customOpen && hasAppearance && (
          <Group grow mt="sm" align="flex-start">
 diff --git a/apps/client/src/features/space/components/settings-modal.tsx b/apps/client/src/features/space/components/settings-modal.tsx
-index 9383fed..d9ec63c 100644
+index 8e58479f..827d4497 100644
 --- a/apps/client/src/features/space/components/settings-modal.tsx
 +++ b/apps/client/src/features/space/components/settings-modal.tsx
-@@ -13,6 +13,8 @@ import {
+@@ -23,6 +23,8 @@ import {
    SpaceCaslSubject,
  } from "@/features/space/permissions/permissions.type.ts";
  import { useTranslation } from "react-i18next";
@@ -906,7 +879,7 @@ index 9383fed..d9ec63c 100644
  import { useAtom } from "jotai";
  import { workspaceAtom } from "@/features/user/atoms/current-user-atom.ts";
  
-@@ -39,6 +41,8 @@ export default function SpaceSettingsModal({
+@@ -51,6 +53,8 @@ export default function SpaceSettingsModal({
      SpaceCaslAction.Manage,
      SpaceCaslSubject.Settings,
    );
@@ -915,7 +888,7 @@ index 9383fed..d9ec63c 100644
  
    return (
      <>
-@@ -76,7 +80,7 @@ export default function SpaceSettingsModal({
+@@ -100,7 +104,7 @@ export default function SpaceSettingsModal({
                        {t("Publish")}
                      </Tabs.Tab>
                    )}
@@ -925,7 +898,7 @@ index 9383fed..d9ec63c 100644
                        {t("Security")}
                      </Tabs.Tab>
 diff --git a/apps/client/src/features/space/components/sidebar/space-sidebar.tsx b/apps/client/src/features/space/components/sidebar/space-sidebar.tsx
-index dc13bc4..303066d 100644
+index e54c3455..a1717eea 100644
 --- a/apps/client/src/features/space/components/sidebar/space-sidebar.tsx
 +++ b/apps/client/src/features/space/components/sidebar/space-sidebar.tsx
 @@ -58,7 +58,6 @@ const TemplatePickerModal = React.lazy(
@@ -934,17 +907,17 @@ index dc13bc4..303066d 100644
  import { useHasFeature } from "@/ee/hooks/use-feature";
 -import { useUpgradeLabel } from "@/ee/hooks/use-upgrade-label";
  import { Feature } from "@/ee/features";
+ import { useExportDisabled } from "@/ee/security/hooks/use-export-disabled.ts";
  import { ErrorBoundary } from "react-error-boundary";
- 
-@@ -260,7 +259,6 @@ function SpaceMenu({
+@@ -262,7 +261,6 @@ function SpaceMenu({
      { open: openTemplatePicker, close: closeTemplatePicker },
    ] = useDisclosure(false);
    const hasTemplates = useHasFeature(Feature.TEMPLATES);
 -  const upgradeLabel = useUpgradeLabel();
+   const { exportDisabled, exportDisabledLabel } = useExportDisabled(spaceSlug);
  
    const { data: watchStatus } = useSpaceWatchStatusQuery(spaceId);
-   const watchMutation = useWatchSpaceMutation();
-@@ -330,24 +328,15 @@ function SpaceMenu({
+@@ -333,24 +331,15 @@ function SpaceMenu({
              {isWatching ? t("Stop watching space") : t("Watch space")}
            </Menu.Item>
  
@@ -976,44 +949,45 @@ index dc13bc4..303066d 100644
            )}
  
 diff --git a/apps/client/src/pages/settings/workspace/workspace-settings.tsx b/apps/client/src/pages/settings/workspace/workspace-settings.tsx
-index e43586e..055cda0 100644
+index 705b3062..3789ec45 100644
 --- a/apps/client/src/pages/settings/workspace/workspace-settings.tsx
 +++ b/apps/client/src/pages/settings/workspace/workspace-settings.tsx
-@@ -10,9 +10,13 @@ import WorkspaceDefaultPageEditMode from "@/features/workspace/components/settin
- import PersonalSpacesSetting from "@/ee/personal-space/components/personal-spaces-setting.tsx";
+@@ -12,10 +12,14 @@ import PersonalSpacesSetting from "@/ee/personal-space/components/personal-space
  import AllowPublicSpaces from "@/features/workspace/components/settings/components/allow-public-spaces.tsx";
  import { DocumentTitle } from "@/components/ui/document-title.tsx";
+ import useUserRole from "@/hooks/use-user-role.tsx";
 +import { useHasFeature } from "@/ee/hooks/use-feature";
 +import { Feature } from "@/ee/features";
  
  export default function WorkspaceSettings() {
    const { t } = useTranslation();
+   const { isAdmin } = useUserRole();
 +  const hasTemplates = useHasFeature(Feature.TEMPLATES);
 +  const hasPersonalSpaces = useHasFeature(Feature.PERSONAL_SPACES);
+ 
    return (
      <>
-       <DocumentTitle title="Workspace Settings" />
-@@ -20,11 +24,19 @@ export default function WorkspaceSettings() {
-       <WorkspaceIcon />
-       <WorkspaceNameForm />
+@@ -26,11 +30,19 @@ export default function WorkspaceSettings() {
  
--      <Divider my="md" />
--      <AllowMemberTemplates />
-+      {hasTemplates && (
-+        <>
-+          <Divider my="md" />
-+          <AllowMemberTemplates />
-+        </>
-+      )}
- 
--      <Divider my="md" />
--      <PersonalSpacesSetting />
-+      {hasPersonalSpaces && (
-+        <>
-+          <Divider my="md" />
-+          <PersonalSpacesSetting />
-+        </>
-+      )}
- 
-       {isBetaPublicSpaces() && (
+       {isAdmin && (
          <>
+-          <Divider my="md" />
+-          <AllowMemberTemplates />
++          {hasTemplates && (
++            <>
++              <Divider my="md" />
++              <AllowMemberTemplates />
++            </>
++          )}
+ 
+-          <Divider my="md" />
+-          <PersonalSpacesSetting />
++          {hasPersonalSpaces && (
++            <>
++              <Divider my="md" />
++              <PersonalSpacesSetting />
++            </>
++          )}
+ 
+           {isBetaPublicSpaces() && (
+             <>

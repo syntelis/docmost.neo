@@ -3,3 +3,4 @@
 // leaves out. It keeps the names the AGPL code imports; see README.md.
 
 export type ITemplate = any;
+export type TemplateVariableValues = any;

@@ -5,3 +5,8 @@
 export function applyTemplateToPage(..._args: any[]): boolean {
   return false;
 }
+
+// Templates are not part of this build: content stays as it is.
+export function withoutUploadPlaceholders<T>(content: T): T {
+  return content;
+}

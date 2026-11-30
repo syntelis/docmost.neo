@@ -1,16 +1,17 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Damian Moser <damian.d.moser@gmail.com>
-Subject: [PATCH 3/4] Settings: hide Members and Groups from members
+Date: Mon, 30 Nov 2026 11:08:17 +0100
+Subject: [PATCH 3/5] Settings: hide Members and Groups from members
 
 ---
  .../src/components/settings/settings-sidebar.tsx  | 15 +++++++++++++--
  1 file changed, 13 insertions(+), 2 deletions(-)
 
 diff --git a/apps/client/src/components/settings/settings-sidebar.tsx b/apps/client/src/components/settings/settings-sidebar.tsx
-index 5039b37..ccb1011 100644
+index f87a31c0..d2b0991c 100644
 --- a/apps/client/src/components/settings/settings-sidebar.tsx
 +++ b/apps/client/src/components/settings/settings-sidebar.tsx
-@@ -89,7 +89,13 @@ const groupedData: DataGroup[] = [
+@@ -91,7 +91,13 @@ const groupedData: DataGroup[] = [
      heading: "Workspace",
      items: [
        { label: "General", icon: IconSettings, path: "/settings/workspace" },
@@ -25,7 +26,7 @@ index 5039b37..ccb1011 100644
        {
          label: "Billing",
          icon: IconCoin,
-@@ -104,7 +110,12 @@ const groupedData: DataGroup[] = [
+@@ -106,7 +112,12 @@ const groupedData: DataGroup[] = [
          feature: Feature.SECURITY_SETTINGS,
          role: "admin",
        },
@@ -36,6 +37,6 @@ index 5039b37..ccb1011 100644
 +        path: "/settings/groups",
 +        role: "admin",
 +      },
-       { label: "Spaces", icon: IconSpaces, path: "/settings/spaces" },
-       { label: "Public sharing", icon: IconWorld, path: "/settings/sharing" },
        {
+         label: "Spaces",
+         icon: IconSpaces,

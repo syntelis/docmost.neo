@@ -37,16 +37,16 @@
       };
       appdata = cfg.appdata;
       domain = config.neo.services.swag.domain;
-      dbPassword = cfg.dbPassword or "";
+      dbPassword = cfg.dbPassword;
       tinyauthCfg = config.neo.services.tinyauth;
       ssoActive = cfg.sso && cfg.auth.enabled && tinyauthCfg.enabled;
       mcpActive = ssoActive && cfg.mcp;
       # Derived from appSecret: no extra secret to manage. Must match swag.nix.
       # Hashed at activation when appSecret is encrypted (lib.neo.secrets.sha256).
-      ssoKey = lib.neo.secrets.sha256 "${cfg.appSecret or ""}:${name}-sso";
-      swagKey = lib.neo.secrets.sha256 "${cfg.appSecret or ""}:${name}-sso-swag";
+      ssoKey = lib.neo.secrets.sha256 "${cfg.appSecret}:${name}-sso";
+      swagKey = lib.neo.secrets.sha256 "${cfg.appSecret}:${name}-sso-swag";
       # Signs MCP OAuth clients, codes and tokens; a new appSecret revokes them all.
-      mcpKey = lib.neo.secrets.sha256 "${cfg.appSecret or ""}:${name}-mcp";
+      mcpKey = lib.neo.secrets.sha256 "${cfg.appSecret}:${name}-mcp";
       ssoKeyFile = config.neo.core.secrets.templates."${name}-sso-key".path;
       # Never a real mailbox, so no tinyauth user can map onto it.
       serviceEmail = "docmost-sso@neo.invalid";
@@ -78,8 +78,11 @@
       optionalAttrs (plugin.prefix != "") {
         config = mkIf cfg.enabled (mkMerge [
           {inherit (loader) systemd;}
+          {
+            # Uptime check: a path the app answers itself without a login (auth.publicPaths).
+            neo.monitoring.apps.${name}.uptimePath = "/api/health";
+          }
           (lib.neo.mkPostgresSidecar config {
-            network = lib.neo.docker.serviceNetwork name;
             name = "${name}-db";
             image = cfg.containers."${name}-db";
             inherit appdata;
@@ -89,7 +92,6 @@
             dataPath = "/var/lib/postgresql";
           })
           (lib.neo.mkRedisSidecar config {
-            network = lib.neo.docker.serviceNetwork name;
             name = "${name}-redis";
             image = cfg.containers."${name}-redis";
             inherit appdata;
@@ -110,7 +112,7 @@
               })
               cfg.syncGroups;
 
-            systemd.services."docker-${name}".preStart = lib.neo.mkEnsureDirs config [
+            neo.core.containerDirs.${name} = [
               "${appdata}/storage"
             ];
 
@@ -131,7 +133,6 @@
                 volumes = [
                   "${appdata}/storage:/app/data/storage"
                 ];
-                networks = [(lib.neo.docker.serviceNetwork name)];
               };
 
               "${name}-sso" = mkIf ssoActive {
@@ -152,7 +153,6 @@
                   "${./sso.py}:/app/sso.py:ro"
                   "${sqlStatusDir}:${sqlStatusMount}:ro"
                 ];
-                networks = [(lib.neo.docker.serviceNetwork name)];
               };
 
               "${name}-mcp" = mkIf mcpActive {
@@ -175,7 +175,6 @@
                   "${./mcp.py}:/app/mcp.py:ro"
                   "${sqlStatusDir}:${sqlStatusMount}:ro"
                 ];
-                networks = [(lib.neo.docker.serviceNetwork name)];
               };
             };
 
@@ -183,7 +182,7 @@
             neo.core.secrets.containerEnv =
               {
                 ${name} = {
-                  APP_SECRET = cfg.appSecret or "";
+                  APP_SECRET = cfg.appSecret;
                   DATABASE_URL = "postgresql://docmost:${dbPassword}@${name}-db:5432/docmost";
                 };
               }

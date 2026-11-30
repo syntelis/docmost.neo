@@ -2,4 +2,4 @@
 // Stand-in for a module of Docmost's enterprise web app, which this build
 // leaves out. It keeps the names the AGPL code imports; see README.md.
 
-export function useTrialEndAction(): void {}
+export function useTrialEndAction(..._args: any[]): void {}

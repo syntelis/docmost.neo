@@ -7,3 +7,7 @@ export {
   Nothing as PageVerificationMenuItem,
   Nothing as PageVerificationModal,
 } from "@/ee/_stub";
+export {
+  usePageEditLockSync,
+  usePageEditMode,
+} from "@/ee/page-verification/hooks/use-page-edit-mode";

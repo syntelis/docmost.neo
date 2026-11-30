@@ -5,7 +5,7 @@
 
   inputs = {
     docmost = {
-      url = "github:docmost/docmost/v0.97.0";
+      url = "github:docmost/docmost/v0.98.0";
       flake = false;
     };
     flake-file.url = "github:denful/flake-file";

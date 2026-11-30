@@ -1,6 +1,7 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Damian Moser <damian.d.moser@gmail.com>
-Subject: [PATCH 4/4] Settings: link to the source of this build (AGPL-3.0
+Date: Mon, 30 Nov 2026 11:08:17 +0100
+Subject: [PATCH 4/5] Settings: link to the source of this build (AGPL-3.0
  section 13)
 
 ---
@@ -8,7 +9,7 @@ Subject: [PATCH 4/4] Settings: link to the source of this build (AGPL-3.0
  1 file changed, 12 insertions(+)
 
 diff --git a/apps/client/src/components/settings/app-version.tsx b/apps/client/src/components/settings/app-version.tsx
-index 5ba9ce2..9d44b29 100644
+index 5ba9ce2a..9d44b295 100644
 --- a/apps/client/src/components/settings/app-version.tsx
 +++ b/apps/client/src/components/settings/app-version.tsx
 @@ -54,6 +54,18 @@ export default function AppVersion() {
