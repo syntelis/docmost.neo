@@ -17,9 +17,14 @@
   source = import ./source.nix {inherit pkgs src;};
   inherit (source) version;
   # Upstream's image uses Node 26, which nixpkgs' binary cache does not carry;
-  # Node 24 (LTS, the Node of pnpm_11) is cached, so nothing here compiles Node.
+  # Node 24 (LTS) is cached, so nothing here compiles Node.
   nodejs = pkgs.nodejs_24;
-  pnpm = pkgs.pnpm_11;
+  # pnpm 12, the major upstream pins in package.json. Docmost's patches of its
+  # own npm dependencies (patches/, patchedDependencies) have carried hunks
+  # without context lines since v0.98.1; pnpm 11 puts such a hunk one line too
+  # late, which leaves a broken @tiptap/y-tiptap and fails the client bundle
+  # with "A 'return' statement can only be used within a function body".
+  pnpm = pkgs.pnpm_12;
 
   pnpmDeps = pkgs.fetchPnpmDeps {
     pname = "docmost-agpl";

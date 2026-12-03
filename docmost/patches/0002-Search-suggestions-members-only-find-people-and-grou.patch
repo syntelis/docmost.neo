@@ -10,18 +10,18 @@ Subject: [PATCH 2/5] Search suggestions: members only find people and groups
  2 files changed, 69 insertions(+), 5 deletions(-)
 
 diff --git a/apps/server/src/core/search/search.controller.ts b/apps/server/src/core/search/search.controller.ts
-index daf42481..52dcb7b7 100644
+index 42d72cae..f80c8060 100644
 --- a/apps/server/src/core/search/search.controller.ts
 +++ b/apps/server/src/core/search/search.controller.ts
-@@ -34,6 +34,7 @@ import { PublicSpaceService } from '../public-space/public-space.service';
- import { PageRepo } from '@docmost/db/repos/page/page.repo';
- import { ShareService } from '../share/share.service';
+@@ -36,6 +36,7 @@ import { ShareService } from '../share/share.service';
  import { ShareRepo } from '@docmost/db/repos/share/share.repo';
+ import { LicenseCheckService } from '../../integrations/environment/license-check.service';
+ import { Feature } from '../../common/features';
 +import { UserRole } from '../../common/helpers/types/permission';
  
  @UseGuards(JwtAuthGuard)
  @Controller('search')
-@@ -93,7 +94,10 @@ export class SearchController {
+@@ -104,7 +105,10 @@ export class SearchController {
      @AuthUser() user: User,
      @AuthWorkspace() workspace: Workspace,
    ) {
@@ -34,10 +34,10 @@ index daf42481..52dcb7b7 100644
  
    @Public()
 diff --git a/apps/server/src/core/search/search.service.ts b/apps/server/src/core/search/search.service.ts
-index 49e674f3..e69bf230 100644
+index f8f2bd2b..67f1ea20 100644
 --- a/apps/server/src/core/search/search.service.ts
 +++ b/apps/server/src/core/search/search.service.ts
-@@ -240,16 +240,19 @@ export class SearchService {
+@@ -250,16 +250,19 @@ export class SearchService {
      suggestion: SearchSuggestionDTO,
      userId: string,
      workspaceId: string,
@@ -58,7 +58,7 @@ index 49e674f3..e69bf230 100644
          .selectFrom('users')
          .select(['id', 'name', 'email', 'avatarUrl'])
          .where('workspaceId', '=', workspaceId)
-@@ -269,11 +272,42 @@ export class SearchService {
+@@ -279,11 +282,42 @@ export class SearchService {
          )
          .limit(limit);
  
@@ -102,7 +102,7 @@ index 49e674f3..e69bf230 100644
          .selectFrom('groups')
          .select(['id', 'name', 'description'])
          .where((eb) =>
-@@ -284,8 +318,34 @@ export class SearchService {
+@@ -294,8 +328,34 @@ export class SearchService {
            ),
          )
          .where('workspaceId', '=', workspaceId)

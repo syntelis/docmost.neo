@@ -39,16 +39,16 @@
     "docmost": {
       "flake": false,
       "locked": {
-        "lastModified": 1795206333,
-        "narHash": "sha256-MUc0CA/AwGLOGJRbA/BuBgUHbdnulOla2S8GOqTJipY=",
+        "lastModified": 1796233572,
+        "narHash": "sha256-jF0TmevZIySybPy/jUoqvRp0xVn1g8CVMduE8LGj/ZM=",
         "owner": "docmost",
         "repo": "docmost",
-        "rev": "ac6ef60473403cbd519045cbd6046e2e8145e6f6",
+        "rev": "b1008701d2902a4189f411e274a337f600aee8fe",
         "type": "github"
       },
       "original": {
         "owner": "docmost",
-        "ref": "v0.98.0",
+        "ref": "v0.98.1",
         "repo": "docmost",
         "type": "github"
       }

@@ -8,18 +8,19 @@ were shown disabled with a "Not part of this open-source build" tooltip.
 They are now left out. Behaviour is unchanged where a feature is
 available.
 ---
- .../src/components/common/export-modal.tsx    | 26 +++--
- .../layouts/global/global-sidebar.tsx         | 69 +++++--------
- .../components/settings/settings-sidebar.tsx  | 53 ++--------
- .../groups/more-inserts-group.tsx             | 91 ++++++-----------
- .../components/slash-menu/command-list.tsx    | 46 ++++-----
- .../components/integration-row.tsx            | 24 +++--
- .../page/components/page-import-modal.tsx     | 97 ++++++++-----------
- .../components/appearance-settings.tsx        | 82 ++++++++--------
- .../space/components/settings-modal.tsx       |  6 +-
- .../components/sidebar/space-sidebar.tsx      | 23 ++---
- .../settings/workspace/workspace-settings.tsx | 20 +++-
- 11 files changed, 209 insertions(+), 328 deletions(-)
+ .../src/components/common/export-modal.tsx    |  26 ++--
+ .../layouts/global/global-sidebar.tsx         |  69 ++++------
+ .../components/settings/settings-sidebar.tsx  |  53 +-------
+ .../groups/more-inserts-group.tsx             | 124 ++++++------------
+ .../components/slash-menu/command-list.tsx    |  52 ++++----
+ .../components/integration-row.tsx            |  24 ++--
+ .../page/components/page-import-modal.tsx     |  97 ++++++--------
+ .../components/appearance-settings.tsx        |  82 ++++++------
+ .../components/search-spotlight-filters.tsx   |  62 +++------
+ .../space/components/settings-modal.tsx       |   6 +-
+ .../components/sidebar/space-sidebar.tsx      |  23 +---
+ .../settings/workspace/workspace-settings.tsx |  20 ++-
+ 12 files changed, 246 insertions(+), 392 deletions(-)
 
 diff --git a/apps/client/src/components/common/export-modal.tsx b/apps/client/src/components/common/export-modal.tsx
 index 4822f002..a73c9251 100644
@@ -295,126 +296,160 @@ index d2b0991c..af9c596d 100644
              <Link
                onMouseEnter={prefetchHandler}
 diff --git a/apps/client/src/features/editor/components/fixed-toolbar/groups/more-inserts-group.tsx b/apps/client/src/features/editor/components/fixed-toolbar/groups/more-inserts-group.tsx
-index c264407c..bbdb9152 100644
+index af5c2005..c979ef84 100644
 --- a/apps/client/src/features/editor/components/fixed-toolbar/groups/more-inserts-group.tsx
 +++ b/apps/client/src/features/editor/components/fixed-toolbar/groups/more-inserts-group.tsx
-@@ -39,8 +39,6 @@ import { useTranslation } from "react-i18next";
+@@ -42,8 +42,6 @@ import { useTranslation } from "react-i18next";
  import { insertBaseEmbedBlock } from "@/features/editor/components/base-embed/insert-base-embed";
  import { useHasFeature } from "@/ee/hooks/use-feature";
  import { Feature } from "@/ee/features";
 -import { useUpgradeLabel } from "@/ee/hooks/use-upgrade-label";
 -import { UpgradeBadge } from "@/ee/components/upgrade-badge";
  import { isBetaBaseForms } from "@/lib/config.ts";
+ import { canInsertAtSelection } from "../fixed-toolbar.utils";
  
- interface Props {
-@@ -51,7 +49,6 @@ interface Props {
- export const MoreInsertsGroup: FC<Props> = ({ editor, templateMode }) => {
-   const { t } = useTranslation();
+@@ -91,7 +89,6 @@ function MoreInsertsMenuItems({
    const hasBases = useHasFeature(Feature.BASES);
+   const hasTimelineFeature = useHasFeature(Feature.BASE_TIMELINE);
+   const hasTimeline = hasBases && hasTimelineFeature;
 -  const upgradeLabel = useUpgradeLabel();
  
-   const setEmbed = (provider: string) =>
-     editor.chain().focus().setEmbed({ provider }).run();
-@@ -127,69 +124,37 @@ export const MoreInsertsGroup: FC<Props> = ({ editor, templateMode }) => {
-             {t("Synced block")}
-           </Menu.Item>
-         )}
--        {!templateMode && (
--          <Tooltip label={upgradeLabel} disabled={hasBases} position="right">
--            <Menu.Item
--              leftSection={<IconTable size={16} />}
--              aria-disabled={!hasBases}
--              closeMenuOnClick={hasBases}
--              style={{ opacity: hasBases ? undefined : 0.7 }}
--              rightSection={!hasBases && <UpgradeBadge />}
--              onClick={() => {
--                if (hasBases) insertBaseEmbedBlock(editor);
--              }}
--            >
--              {t("Base (Inline)")}
--            </Menu.Item>
--          </Tooltip>
-+        {!templateMode && hasBases && (
-+          <Menu.Item
-+            leftSection={<IconTable size={16} />}
-+            onClick={() => insertBaseEmbedBlock(editor)}
-+          >
-+            {t("Base (Inline)")}
-+          </Menu.Item>
-         )}
--        {!templateMode && (
--          <Tooltip label={upgradeLabel} disabled={hasBases} position="right">
--            <Menu.Item
--              leftSection={<IconLayoutKanban size={16} />}
--              aria-disabled={!hasBases}
--              closeMenuOnClick={hasBases}
--              style={{ opacity: hasBases ? undefined : 0.7 }}
--              rightSection={!hasBases && <UpgradeBadge />}
--              onClick={() => {
--                if (hasBases) insertBaseEmbedBlock(editor, { template: "kanban" });
--              }}
--            >
--              {t("Kanban")}
--            </Menu.Item>
--          </Tooltip>
-+        {!templateMode && hasBases && (
-+          <Menu.Item
-+            leftSection={<IconLayoutKanban size={16} />}
-+            onClick={() => insertBaseEmbedBlock(editor, { template: "kanban" })}
-+          >
-+            {t("Kanban")}
-+          </Menu.Item>
-         )}
--        {!templateMode && (
--          <Tooltip label={upgradeLabel} disabled={hasBases} position="right">
--            <Menu.Item
--              leftSection={<IconCalendarMonth size={16} />}
--              aria-disabled={!hasBases}
--              closeMenuOnClick={hasBases}
--              style={{ opacity: hasBases ? undefined : 0.7 }}
--              rightSection={!hasBases && <UpgradeBadge />}
--              onClick={() => {
--                if (hasBases) insertBaseEmbedBlock(editor, { template: "calendar" });
--              }}
--            >
--              {t("Calendar")}
--            </Menu.Item>
--          </Tooltip>
-+        {!templateMode && hasBases && (
-+          <Menu.Item
-+            leftSection={<IconCalendarMonth size={16} />}
-+            onClick={() => insertBaseEmbedBlock(editor, { template: "calendar" })}
-+          >
-+            {t("Calendar")}
-+          </Menu.Item>
-         )}
--        {!templateMode && isBetaBaseForms() && (
--          <Tooltip label={upgradeLabel} disabled={hasBases} position="right">
--            <Menu.Item
--              leftSection={<IconForms size={16} />}
--              aria-disabled={!hasBases}
--              closeMenuOnClick={hasBases}
--              style={{ opacity: hasBases ? undefined : 0.7 }}
--              rightSection={!hasBases && <UpgradeBadge />}
--              onClick={() => {
--                if (hasBases) insertBaseEmbedBlock(editor, { template: "form" });
--              }}
--            >
--              {t("Form")}
--            </Menu.Item>
--          </Tooltip>
-+        {!templateMode && isBetaBaseForms() && hasBases && (
-+          <Menu.Item
-+            leftSection={<IconForms size={16} />}
-+            onClick={() => insertBaseEmbedBlock(editor, { template: "form" })}
-+          >
-+            {t("Form")}
-+          </Menu.Item>
-         )}
+   const canInsert = (typeName: string) =>
+     canInsertAtSelection(editor.state, typeName);
+@@ -177,91 +174,50 @@ function MoreInsertsMenuItems({
+           {t("Synced block")}
+         </Menu.Item>
+       )}
+-      {!templateMode && (
+-        <Tooltip label={upgradeLabel} disabled={hasBases} position="right">
+-          <Menu.Item
+-            leftSection={<IconTable size={16} />}
+-            aria-disabled={!hasBases}
+-            disabled={hasBases && !canInsert("base")}
+-            closeMenuOnClick={hasBases}
+-            style={{ opacity: hasBases ? undefined : 0.7 }}
+-            rightSection={!hasBases && <UpgradeBadge />}
+-            onClick={() => {
+-              if (hasBases) insertBaseEmbedBlock(editor);
+-            }}
+-          >
+-            {t("Base (Inline)")}
+-          </Menu.Item>
+-        </Tooltip>
++      {!templateMode && hasBases && (
++        <Menu.Item
++          leftSection={<IconTable size={16} />}
++          disabled={!canInsert("base")}
++          onClick={() => insertBaseEmbedBlock(editor)}
++        >
++          {t("Base (Inline)")}
++        </Menu.Item>
+       )}
+-      {!templateMode && (
+-        <Tooltip label={upgradeLabel} disabled={hasBases} position="right">
+-          <Menu.Item
+-            leftSection={<IconLayoutKanban size={16} />}
+-            aria-disabled={!hasBases}
+-            disabled={hasBases && !canInsert("base")}
+-            closeMenuOnClick={hasBases}
+-            style={{ opacity: hasBases ? undefined : 0.7 }}
+-            rightSection={!hasBases && <UpgradeBadge />}
+-            onClick={() => {
+-              if (hasBases) insertBaseEmbedBlock(editor, { template: "kanban" });
+-            }}
+-          >
+-            {t("Kanban")}
+-          </Menu.Item>
+-        </Tooltip>
++      {!templateMode && hasBases && (
++        <Menu.Item
++          leftSection={<IconLayoutKanban size={16} />}
++          disabled={!canInsert("base")}
++          onClick={() => insertBaseEmbedBlock(editor, { template: "kanban" })}
++        >
++          {t("Kanban")}
++        </Menu.Item>
+       )}
+-      {!templateMode && (
+-        <Tooltip label={upgradeLabel} disabled={hasBases} position="right">
+-          <Menu.Item
+-            leftSection={<IconCalendarMonth size={16} />}
+-            aria-disabled={!hasBases}
+-            disabled={hasBases && !canInsert("base")}
+-            closeMenuOnClick={hasBases}
+-            style={{ opacity: hasBases ? undefined : 0.7 }}
+-            rightSection={!hasBases && <UpgradeBadge />}
+-            onClick={() => {
+-              if (hasBases) insertBaseEmbedBlock(editor, { template: "calendar" });
+-            }}
+-          >
+-            {t("Calendar")}
+-          </Menu.Item>
+-        </Tooltip>
++      {!templateMode && hasBases && (
++        <Menu.Item
++          leftSection={<IconCalendarMonth size={16} />}
++          disabled={!canInsert("base")}
++          onClick={() => insertBaseEmbedBlock(editor, { template: "calendar" })}
++        >
++          {t("Calendar")}
++        </Menu.Item>
+       )}
+-      {!templateMode && (
+-        <Tooltip label={upgradeLabel} disabled={hasTimeline} position="right">
+-          <Menu.Item
+-            leftSection={<IconChartGantt size={16} />}
+-            aria-disabled={!hasTimeline}
+-            disabled={hasTimeline && !canInsert("base")}
+-            closeMenuOnClick={hasTimeline}
+-            style={{ opacity: hasTimeline ? undefined : 0.7 }}
+-            rightSection={!hasTimeline && <UpgradeBadge />}
+-            onClick={() => {
+-              if (hasTimeline)
+-                insertBaseEmbedBlock(editor, { template: "timeline" });
+-            }}
+-          >
+-            {t("Timeline")}
+-          </Menu.Item>
+-        </Tooltip>
++      {!templateMode && hasTimeline && (
++        <Menu.Item
++          leftSection={<IconChartGantt size={16} />}
++          disabled={!canInsert("base")}
++          onClick={() => insertBaseEmbedBlock(editor, { template: "timeline" })}
++        >
++          {t("Timeline")}
++        </Menu.Item>
+       )}
+-      {!templateMode && isBetaBaseForms() && (
+-        <Tooltip label={upgradeLabel} disabled={hasBases} position="right">
+-          <Menu.Item
+-            leftSection={<IconForms size={16} />}
+-            aria-disabled={!hasBases}
+-            disabled={hasBases && !canInsert("base")}
+-            closeMenuOnClick={hasBases}
+-            style={{ opacity: hasBases ? undefined : 0.7 }}
+-            rightSection={!hasBases && <UpgradeBadge />}
+-            onClick={() => {
+-              if (hasBases) insertBaseEmbedBlock(editor, { template: "form" });
+-            }}
+-          >
+-            {t("Form")}
+-          </Menu.Item>
+-        </Tooltip>
++      {!templateMode && isBetaBaseForms() && hasBases && (
++        <Menu.Item
++          leftSection={<IconForms size={16} />}
++          disabled={!canInsert("base")}
++          onClick={() => insertBaseEmbedBlock(editor, { template: "form" })}
++        >
++          {t("Form")}
++        </Menu.Item>
+       )}
  
-         <Menu.Divider />
+       <Menu.Divider />
 diff --git a/apps/client/src/features/editor/components/slash-menu/command-list.tsx b/apps/client/src/features/editor/components/slash-menu/command-list.tsx
-index 372b84d1..1ef44511 100644
+index 8b5214e1..933d8a4b 100644
 --- a/apps/client/src/features/editor/components/slash-menu/command-list.tsx
 +++ b/apps/client/src/features/editor/components/slash-menu/command-list.tsx
 @@ -9,7 +9,6 @@ import {
@@ -425,39 +460,45 @@ index 372b84d1..1ef44511 100644
    UnstyledButton,
    VisuallyHidden,
  } from "@mantine/core";
-@@ -18,8 +17,6 @@ import clsx from "clsx";
- import { useTranslation } from "react-i18next";
+@@ -20,8 +19,6 @@ import { useAtomValue } from "jotai";
  import { useHasFeature } from "@/ee/hooks/use-feature";
+ import { entitlementAtom } from "@/ee/entitlement/entitlement-atom";
  import { Feature } from "@/ee/features";
 -import { useUpgradeLabel } from "@/ee/hooks/use-upgrade-label";
 -import { UpgradeBadge } from "@/ee/components/upgrade-badge";
  
  const CommandList = ({
    items,
-@@ -39,25 +36,33 @@ const CommandList = ({
-   const [selectionAnnouncement, setSelectionAnnouncement] = useState("");
+@@ -42,27 +39,37 @@ const CommandList = ({
  
    const hasBases = useHasFeature(Feature.BASES);
+   const entitlements = useAtomValue(entitlementAtom);
 -  const upgradeLabel = useUpgradeLabel();
 -  // Without the bases entitlement the item stays visible but inert; an
 -  // expired license the client can't detect falls through to a handled
 -  // create failure.
 -  const isItemDisabled = (item: SlashMenuItemType) =>
--    !hasBases && item.requiresBases === true;
-+  // Without the bases entitlement (never in this build) the base items are
-+  // left out; an expired license the client can't detect falls through to a
-+  // handled create failure.
+-    (!hasBases && item.requiresBases === true) ||
+-    (!!item.requiresFeature &&
+-      !entitlements?.features?.includes(item.requiresFeature));
++  // An item for a feature this build does not include (bases, or anything the
++  // entitlements do not list) is left out; an expired license the client can't
++  // detect falls through to a handled create failure.
++  const isItemAvailable = (item: SlashMenuItemType) =>
++    (hasBases || item.requiresBases !== true) &&
++    (!item.requiresFeature ||
++      !!entitlements?.features?.includes(item.requiresFeature));
++
 +  const visibleItems = useMemo(() => {
-+    if (hasBases) return items;
 +    const kept: SlashMenuGroupedItemsType = {};
 +    for (const [category, categoryItems] of Object.entries(items)) {
-+      const available = categoryItems.filter(
-+        (item: SlashMenuItemType) => item.requiresBases !== true,
++      const available = (categoryItems as SlashMenuItemType[]).filter(
++        isItemAvailable,
 +      );
 +      if (available.length > 0) kept[category] = available;
 +    }
 +    return kept;
-+  }, [items, hasBases]);
++  }, [items, hasBases, entitlements]);
  
    const flatItems = useMemo(() => {
 -    return Object.values(items).flat();
@@ -473,12 +514,12 @@ index 372b84d1..1ef44511 100644
          command(item);
        }
      },
--    [command, flatItems, hasBases],
+-    [command, flatItems, hasBases, entitlements],
 +    [command, flatItems],
    );
  
    useEffect(() => {
-@@ -146,7 +151,7 @@ const CommandList = ({
+@@ -151,7 +158,7 @@ const CommandList = ({
        >
          {(() => {
            let flatIndex = -1;
@@ -487,7 +528,7 @@ index 372b84d1..1ef44511 100644
            <div key={category} role="group" aria-label={category}>
              <Text c="dimmed" mb={4} fw={500} tt="capitalize">
                {category}
-@@ -154,24 +159,16 @@ const CommandList = ({
+@@ -159,24 +166,16 @@ const CommandList = ({
              {categoryItems.map((item: SlashMenuItemType) => {
                flatIndex += 1;
                const itemIndex = flatIndex;
@@ -513,7 +554,7 @@ index 372b84d1..1ef44511 100644
                  })}
                >
                  <Group wrap="nowrap">
-@@ -188,11 +185,8 @@ const CommandList = ({
+@@ -193,11 +192,8 @@ const CommandList = ({
                        {t(item.description)}
                      </Text>
                    </div>
@@ -866,6 +907,93 @@ index 8bf4ea60..57201551 100644
  
        {customOpen && hasAppearance && (
          <Group grow mt="sm" align="flex-start">
+diff --git a/apps/client/src/features/search/components/search-spotlight-filters.tsx b/apps/client/src/features/search/components/search-spotlight-filters.tsx
+index 575cc738..2066c9fe 100644
+--- a/apps/client/src/features/search/components/search-spotlight-filters.tsx
++++ b/apps/client/src/features/search/components/search-spotlight-filters.tsx
+@@ -36,7 +36,6 @@ import { CheckboxMenuItem } from "@/components/ui/checkbox-menu-item";
+ import { useHasFeature } from "@/ee/hooks/use-feature";
+ import { Feature } from "@/ee/features";
+ import { UpgradeBadge } from "@/ee/components/upgrade-badge";
+-import { useUpgradeLabel } from "@/ee/hooks/use-upgrade-label";
+ import classes from "./search-spotlight-filters.module.css";
+ import { useAtom } from "jotai";
+ import { workspaceAtom } from "@/features/user/atoms/current-user-atom.ts";
+@@ -58,7 +57,6 @@ export function SearchSpotlightFilters({
+   const { t } = useTranslation();
+   const hasAttachmentIndexing = useHasFeature(Feature.ATTACHMENT_INDEXING);
+   const hasPageVerification = useHasFeature(Feature.PAGE_VERIFICATION);
+-  const upgradeLabel = useUpgradeLabel();
+   const [selectedSpaceId, setSelectedSpaceId] = useState<string | null>(
+     spaceId || null
+   );
+@@ -456,45 +454,27 @@ export function SearchSpotlightFilters({
+               </Menu.Item>
+             ))}
+             {addableFilters.length > 0 && <Menu.Divider />}
+-            {contentType !== "attachment" &&
+-              (hasPageVerification ? (
+-                <Menu.Item
+-                  component={CheckboxMenuItem}
+-                  aria-checked={verifiedOnly}
+-                  closeMenuOnClick={false}
+-                  leftSection={<IconRosetteDiscountCheck size={16} />}
+-                  rightSection={
+-                    <Switch
+-                      checked={verifiedOnly}
+-                      readOnly
+-                      size="sm"
+-                      tabIndex={-1}
+-                      aria-hidden
+-                      style={{ pointerEvents: "none" }}
+-                    />
+-                  }
+-                  onClick={() => setVerifiedOnly(!verifiedOnly)}
+-                >
+-                  {t("Verified only")}
+-                </Menu.Item>
+-              ) : (
+-                <Tooltip
+-                  label={upgradeLabel}
+-                  zIndex={getDefaultZIndex("max")}
+-                  position="left"
+-                >
+-                  <Menu.Item
+-                    leftSection={<IconRosetteDiscountCheck size={16} />}
+-                    aria-disabled
+-                    closeMenuOnClick={false}
+-                    style={{ opacity: 0.7 }}
+-                    rightSection={<UpgradeBadge />}
+-                    onClick={() => {}}
+-                  >
+-                    {t("Verified only")}
+-                  </Menu.Item>
+-                </Tooltip>
+-              ))}
++            {contentType !== "attachment" && hasPageVerification && (
++              <Menu.Item
++                component={CheckboxMenuItem}
++                aria-checked={verifiedOnly}
++                closeMenuOnClick={false}
++                leftSection={<IconRosetteDiscountCheck size={16} />}
++                rightSection={
++                  <Switch
++                    checked={verifiedOnly}
++                    readOnly
++                    size="sm"
++                    tabIndex={-1}
++                    aria-hidden
++                    style={{ pointerEvents: "none" }}
++                  />
++                }
++                onClick={() => setVerifiedOnly(!verifiedOnly)}
++              >
++                {t("Verified only")}
++              </Menu.Item>
++            )}
+             <Menu.Item
+               component={CheckboxMenuItem}
+               aria-checked={includeArchived}
 diff --git a/apps/client/src/features/space/components/settings-modal.tsx b/apps/client/src/features/space/components/settings-modal.tsx
 index 8e58479f..827d4497 100644
 --- a/apps/client/src/features/space/components/settings-modal.tsx
@@ -898,7 +1026,7 @@ index 8e58479f..827d4497 100644
                        {t("Security")}
                      </Tabs.Tab>
 diff --git a/apps/client/src/features/space/components/sidebar/space-sidebar.tsx b/apps/client/src/features/space/components/sidebar/space-sidebar.tsx
-index e54c3455..a1717eea 100644
+index 3fda3df2..c8ae6140 100644
 --- a/apps/client/src/features/space/components/sidebar/space-sidebar.tsx
 +++ b/apps/client/src/features/space/components/sidebar/space-sidebar.tsx
 @@ -58,7 +58,6 @@ const TemplatePickerModal = React.lazy(
@@ -909,7 +1037,7 @@ index e54c3455..a1717eea 100644
  import { Feature } from "@/ee/features";
  import { useExportDisabled } from "@/ee/security/hooks/use-export-disabled.ts";
  import { ErrorBoundary } from "react-error-boundary";
-@@ -262,7 +261,6 @@ function SpaceMenu({
+@@ -264,7 +263,6 @@ function SpaceMenu({
      { open: openTemplatePicker, close: closeTemplatePicker },
    ] = useDisclosure(false);
    const hasTemplates = useHasFeature(Feature.TEMPLATES);
@@ -917,7 +1045,7 @@ index e54c3455..a1717eea 100644
    const { exportDisabled, exportDisabledLabel } = useExportDisabled(spaceSlug);
  
    const { data: watchStatus } = useSpaceWatchStatusQuery(spaceId);
-@@ -333,24 +331,15 @@ function SpaceMenu({
+@@ -335,24 +333,15 @@ function SpaceMenu({
              {isWatching ? t("Stop watching space") : t("Watch space")}
            </Menu.Item>
  
