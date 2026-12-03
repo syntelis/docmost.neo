@@ -3,11 +3,13 @@
 // leaves out. It keeps the names the AGPL code imports; see README.md.
 
 export const Feature = {
+  ACCESS_OVERVIEW: "access:overview",
   AI: "ai",
   API_KEYS: "api:keys",
   ATTACHMENT_INDEXING: "attachment:indexing",
   AUDIT_LOGS: "audit:logs",
   BASES: "bases",
+  BASE_TIMELINE: "base:timeline",
   COMMENT_RESOLUTION: "comment:resolution",
   CONFLUENCE_IMPORT: "import:confluence",
   DOCX_EXPORT: "export:docx",

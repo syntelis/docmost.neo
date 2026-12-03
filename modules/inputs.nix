@@ -9,7 +9,7 @@
     # The Docmost release this plugin builds. `nix run .#update` moves it to the
     # latest stable release; keep the tag form, the update script rewrites it.
     docmost = {
-      url = "github:docmost/docmost/v0.98.0";
+      url = "github:docmost/docmost/v0.98.1";
       flake = false;
     };
   };
