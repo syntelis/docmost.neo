@@ -5,12 +5,15 @@ Starts the image with throwaway Postgres and Redis containers on 127.0.0.1,
 sets up a workspace with an admin and three members, and checks what each of
 them can see:
 
-- alice and bob share a space; carol shares none; General no longer has the
+- alice and bob share the space AB; bob is also in "B only", which alice is
+  not in; carol shares no space with anybody; General no longer has the
   default "Everyone" group, so it does not connect them
 - members get 403 on the workspace member list, invitations and groups
 - @-mention suggestions show members only the people and groups of their spaces
 - a member opens the profile of themselves and of a person of their spaces,
   and gets "not found" for anybody else
+- a profile shows the viewer only the spaces and the pages the viewer can open
+  themselves, so it is no change history of the whole workspace
 - the admin still sees everyone
 - Docmost reports this build's version (TEST_VERSION, <upstream>+syntelis.<ours>)
   and serves the web app with its runtime config
@@ -159,6 +162,25 @@ def run():
     s, d, _ = call("/groups/create", {"name": "Secret group", "userIds": [uid["carol"]]}, admin)
     expect("admin creates a group with carol", s == 200, str(s))
 
+    # A second space that bob is in and alice is not, so that bob's profile has
+    # pages alice may not know about.
+    s, d, _ = call("/spaces/create", {"name": "B only", "slug": "bonly"}, admin)
+    assert s == 200, (s, d)
+    bonly = sql("SELECT id FROM spaces WHERE slug = 'bonly'")
+    s, d, _ = call("/spaces/members/add", {"spaceId": bonly, "userIds": [uid["bob"]],
+                                           "groupIds": [], "role": "writer"}, admin)
+    expect("admin adds only bob to space B only", s == 200, f"{s} {d}")
+    bob = login("bob@t.test")
+    for space, title in [(ab, "Shared page"), (bonly, "Page alice may not see")]:
+        s, d, _ = call("/pages/create", {"spaceId": space, "title": title}, bob)
+        assert s == 200, (title, s, d)
+    # A page of the admin in B only that bob edited, not created.
+    s, d, _ = call("/pages/create", {"spaceId": bonly, "title": "Page of the admin"}, admin)
+    assert s == 200, (s, d)
+    s, d, _ = call("/pages/update", {"pageId": d.get("data", d)["id"],
+                                     "title": "Edited by bob"}, bob)
+    assert s == 200, (s, d)
+
     s, d, _ = call("/workspace/members", {"limit": 100}, admin)
     expect("admin lists all members", s == 200 and len(items(d)) == 4, str(s))
     s, d, _ = call("/groups", {}, admin)
@@ -191,6 +213,15 @@ def run():
     s, d, _ = call("/users/spaces", {"userId": uid["bob"], "limit": 10}, alice)
     expect("bob's profile shows only AB",
            s == 200 and [sp["slug"] for sp in items(d)] == ["ab"], f"{s} {d}")
+    # The profile must not become a change history of the whole workspace: it
+    # shows only what the viewer can open themselves.
+    s, d, _ = call("/users/recent-pages", {"userId": uid["bob"], "limit": 50}, alice)
+    expect("bob's profile shows alice only the pages of AB",
+           s == 200 and sorted(p["title"] for p in items(d)) == ["Shared page"], f"{s} {d}")
+    s, d, _ = call("/users/recent-pages", {"userId": uid["bob"], "limit": 50}, admin)
+    expect("the admin sees all of bob's pages",
+           s == 200 and sorted(p["title"] for p in items(d)) ==
+           ["Edited by bob", "Page alice may not see", "Shared page"], f"{s} {d}")
     expect("alice does not find carol's profile",
            profile(alice, uid["carol"]) == (404, 404, 404), str(profile(alice, uid["carol"])))
     expect("carol opens her own profile, though she is in no space",
