@@ -1,7 +1,7 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Damian Moser <damian.d.moser@gmail.com>
 Date: Mon, 30 Nov 2026 11:08:17 +0100
-Subject: [PATCH 1/5] Members cannot list workspace members, invitations or
+Subject: [PATCH 1/7] Members cannot list workspace members, invitations or
  groups
 
 ---

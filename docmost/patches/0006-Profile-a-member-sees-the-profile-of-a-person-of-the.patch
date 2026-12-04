@@ -1,0 +1,186 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Guy <guy@syntelis.ch>
+Date: Fri, 4 Dec 2026 07:10:29 +0100
+Subject: [PATCH 6/7] Profile: a member sees the profile of a person of their
+ spaces
+
+Patch 1 takes the right to list the workspace's members away from
+members, and upstream refuses the whole person profile to anybody who
+may not list members. A member then got 403 on /api/users/info,
+/api/users/spaces and /api/users/recent-pages, so clicking an avatar or
+the author of a page showed an error instead of the person.
+
+Upstream already scopes the two lists of a profile to the viewer
+(getSharedSpacesPaginated, getRecentPagesByUser take the viewer's id),
+so only the profile itself had to be restricted: a viewer who may not
+list members sees their own profile and the profile of a person who
+shares a space with them, and gets the usual "Profile not found" for
+anybody else. The check reuses the query the profile's space list
+already runs.
+---
+ .../core/user/user-profile.service.spec.ts    | 39 +++++++++++++++++++
+ .../src/core/user/user-profile.service.ts     | 16 ++++++++
+ .../core/user/user.controller.profile.spec.ts |  6 ++-
+ apps/server/src/core/user/user.controller.ts  | 10 +++--
+ apps/server/src/core/user/user.types.ts       |  2 +
+ 5 files changed, 68 insertions(+), 5 deletions(-)
+
+diff --git a/apps/server/src/core/user/user-profile.service.spec.ts b/apps/server/src/core/user/user-profile.service.spec.ts
+index f40caf49..c044f749 100644
+--- a/apps/server/src/core/user/user-profile.service.spec.ts
++++ b/apps/server/src/core/user/user-profile.service.spec.ts
+@@ -9,6 +9,8 @@ const member: ProfileViewer = {
+   canManageMembers: false,
+ };
+ const admin: ProfileViewer = { ...member, canManageMembers: true };
++// Neo: a viewer who may not list the workspace's members.
++const restricted: ProfileViewer = { ...member, restrictToSharedSpaces: true };
+ const pagination = { limit: 20 } as PaginationOptions;
+ const createdAt = new Date('2026-01-05T10:00:00Z');
+ const disabledAt = new Date('2026-10-01T10:00:00Z');
+@@ -111,6 +113,43 @@ describe('UserProfileService', () => {
+     );
+   });
+ 
++  // Neo: three checks for the restricted viewer.
++  it('hides a person of no shared space from a restricted viewer', async () => {
++    spaceMemberRepo.getSharedSpacesPaginated.mockResolvedValue(paginated([]));
++
++    await expectUserNotFound(service.getProfile('u2', restricted));
++    await expectUserNotFound(service.getSpaces('u2', restricted, pagination));
++    await expectUserNotFound(
++      service.getRecentPages('u2', restricted, pagination),
++    );
++  });
++
++  it('shows a person of a shared space to a restricted viewer', async () => {
++    spaceMemberRepo.getSharedSpacesPaginated.mockResolvedValue(
++      paginated([{ id: 's1', name: 'Design', slug: 'design', logo: null }]),
++    );
++
++    await expect(service.getProfile('u2', restricted)).resolves.toEqual(
++      expect.objectContaining({ id: 'u2' }),
++    );
++    expect(spaceMemberRepo.getSharedSpacesPaginated).toHaveBeenCalledWith(
++      'u2',
++      'viewer',
++      'ws1',
++      expect.objectContaining({ limit: 1 }),
++    );
++  });
++
++  it('shows a restricted viewer their own profile, with no shared space', async () => {
++    target.id = 'viewer';
++    spaceMemberRepo.getSharedSpacesPaginated.mockResolvedValue(paginated([]));
++
++    await expect(service.getProfile('viewer', restricted)).resolves.toEqual(
++      expect.objectContaining({ id: 'viewer' }),
++    );
++    expect(spaceMemberRepo.getSharedSpacesPaginated).not.toHaveBeenCalled();
++  });
++
+   it('checks visibility before listing spaces and pages', async () => {
+     target.deactivatedAt = disabledAt;
+ 
+diff --git a/apps/server/src/core/user/user-profile.service.ts b/apps/server/src/core/user/user-profile.service.ts
+index aeb41091..8b04d36a 100644
+--- a/apps/server/src/core/user/user-profile.service.ts
++++ b/apps/server/src/core/user/user-profile.service.ts
+@@ -88,6 +88,22 @@ export class UserProfileService {
+       throw new NotFoundException('User not found');
+     }
+ 
++    // Neo: a viewer who may not list the workspace's members only sees the
++    // profile of a person who shares a space with them. The spaces and the
++    // recent pages of a profile are scoped to the viewer upstream already.
++    if (viewer.restrictToSharedSpaces && targetUserId !== viewer.userId) {
++      const shared = await this.spaceMemberRepo.getSharedSpacesPaginated(
++        targetUserId,
++        viewer.userId,
++        viewer.workspaceId,
++        Object.assign(new PaginationOptions(), { limit: 1 }),
++      );
++
++      if (shared.items.length === 0) {
++        throw new NotFoundException('User not found');
++      }
++    }
++
+     return user;
+   }
+ }
+diff --git a/apps/server/src/core/user/user.controller.profile.spec.ts b/apps/server/src/core/user/user.controller.profile.spec.ts
+index 139201f5..a31b7aba 100644
+--- a/apps/server/src/core/user/user.controller.profile.spec.ts
++++ b/apps/server/src/core/user/user.controller.profile.spec.ts
+@@ -35,17 +35,21 @@ describe('UserController profile routes', () => {
+         userId: 'me',
+         workspaceId: 'ws1',
+         canManageMembers: true,
++        restrictToSharedSpaces: false,
+       });
+     },
+   );
+ 
+-  it('passes member viewers without manage rights', async () => {
++  // Neo: a member may not list the workspace's members, so the viewer is
++  // restricted to the people of their spaces instead of being refused.
++  it('restricts member viewers to the people of their spaces', async () => {
+     await controller.getUserProfile(dto, viewerWithRole('member'), workspace);
+ 
+     expect(profileService.getProfile).toHaveBeenCalledWith('u2', {
+       userId: 'me',
+       workspaceId: 'ws1',
+       canManageMembers: false,
++      restrictToSharedSpaces: true,
+     });
+   });
+ 
+diff --git a/apps/server/src/core/user/user.controller.ts b/apps/server/src/core/user/user.controller.ts
+index 7399ba8d..b06d6aac 100644
+--- a/apps/server/src/core/user/user.controller.ts
++++ b/apps/server/src/core/user/user.controller.ts
+@@ -1,7 +1,6 @@
+ import {
+   Body,
+   Controller,
+-  ForbiddenException,
+   HttpCode,
+   HttpStatus,
+   Post,
+@@ -111,9 +110,6 @@ export class UserController {
+ 
+   private resolveProfileViewer(user: User, workspace: Workspace) {
+     const ability = this.workspaceAbility.createForUser(user, workspace);
+-    if (ability.cannot(WorkspaceCaslAction.Read, WorkspaceCaslSubject.Member)) {
+-      throw new ForbiddenException();
+-    }
+ 
+     const viewer: ProfileViewer = {
+       userId: user.id,
+@@ -122,6 +118,12 @@ export class UserController {
+         WorkspaceCaslAction.Manage,
+         WorkspaceCaslSubject.Member,
+       ),
++      // Neo: a viewer who may not list the workspace's members still opens a
++      // profile, but only of a person who shares a space with them.
++      restrictToSharedSpaces: ability.cannot(
++        WorkspaceCaslAction.Read,
++        WorkspaceCaslSubject.Member,
++      ),
+     };
+ 
+     return viewer;
+diff --git a/apps/server/src/core/user/user.types.ts b/apps/server/src/core/user/user.types.ts
+index f44e8942..81400306 100644
+--- a/apps/server/src/core/user/user.types.ts
++++ b/apps/server/src/core/user/user.types.ts
+@@ -4,6 +4,8 @@ export type ProfileViewer = {
+   userId: string;
+   workspaceId: string;
+   canManageMembers: boolean;
++  // Neo: true for a viewer who may not list the workspace's members.
++  restrictToSharedSpaces?: boolean;
+ };
+ 
+ export type UserProfile = Pick<

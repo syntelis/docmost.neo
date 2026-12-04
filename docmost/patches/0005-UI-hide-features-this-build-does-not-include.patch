@@ -1,7 +1,7 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Damian Moser <damian.d.moser@gmail.com>
 Date: Mon, 30 Nov 2026 11:08:17 +0100
-Subject: [PATCH 5/5] UI: hide features this build does not include
+Subject: [PATCH 5/7] UI: hide features this build does not include
 
 Menu entries, buttons and settings for features this build leaves out
 were shown disabled with a "Not part of this open-source build" tooltip.

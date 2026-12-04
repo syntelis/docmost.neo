@@ -1,0 +1,108 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Guy <guy@syntelis.ch>
+Date: Fri, 4 Dec 2026 07:10:59 +0100
+Subject: [PATCH 7/7] UI: members get no link to the workspace's member list
+
+Patch 3 hid Members from the settings sidebar, but the workspace menu
+still offered "Manage members" to everybody and the breadcrumb of a
+person's profile linked there too. Both opened a page that stays empty,
+because the member list answers 403 to a member.
+---
+ .../components/layouts/global/top-menu.tsx    | 19 ++++++----
+ .../src/pages/user/user-profile-page.tsx      | 36 +++++++++++--------
+ 2 files changed, 33 insertions(+), 22 deletions(-)
+
+diff --git a/apps/client/src/components/layouts/global/top-menu.tsx b/apps/client/src/components/layouts/global/top-menu.tsx
+index 896b4e67..2c9a2162 100644
+--- a/apps/client/src/components/layouts/global/top-menu.tsx
++++ b/apps/client/src/components/layouts/global/top-menu.tsx
+@@ -30,6 +30,7 @@ import { currentUserAtom } from "@/features/user/atoms/current-user-atom.ts";
+ import { Link } from "react-router-dom";
+ import APP_ROUTE from "@/lib/app-route.ts";
+ import useAuth from "@/features/auth/hooks/use-auth.ts";
++import useUserRole from "@/hooks/use-user-role.tsx";
+ import { CustomAvatar } from "@/components/ui/custom-avatar.tsx";
+ import { useTranslation } from "react-i18next";
+ import { AvatarIconType } from "@/features/attachments/types/attachment.types.ts";
+@@ -38,6 +39,7 @@ export default function TopMenu() {
+   const { t } = useTranslation();
+   const [currentUser] = useAtom(currentUserAtom);
+   const { logout } = useAuth();
++  const { isAdmin } = useUserRole();
+   const { colorScheme, setColorScheme } = useMantineColorScheme();
+ 
+   const user = currentUser?.user;
+@@ -86,13 +88,16 @@ export default function TopMenu() {
+           {t("Workspace settings")}
+         </Menu.Item>
+ 
+-        <Menu.Item
+-          component={Link}
+-          to={APP_ROUTE.SETTINGS.WORKSPACE.MEMBERS}
+-          leftSection={<IconUsers size={16} />}
+-        >
+-          {t("Manage members")}
+-        </Menu.Item>
++        {/* Neo: only admins list the workspace's members. */}
++        {isAdmin && (
++          <Menu.Item
++            component={Link}
++            to={APP_ROUTE.SETTINGS.WORKSPACE.MEMBERS}
++            leftSection={<IconUsers size={16} />}
++          >
++            {t("Manage members")}
++          </Menu.Item>
++        )}
+ 
+         <Menu.Divider />
+ 
+diff --git a/apps/client/src/pages/user/user-profile-page.tsx b/apps/client/src/pages/user/user-profile-page.tsx
+index 2124b82c..1ec883ad 100644
+--- a/apps/client/src/pages/user/user-profile-page.tsx
++++ b/apps/client/src/pages/user/user-profile-page.tsx
+@@ -33,24 +33,30 @@ export default function UserProfilePage() {
+ 
+       <Container size={900} pt="lg" pb="xl">
+         <Stack gap="lg">
+-          <Text size="sm" c="dimmed">
+-            <Anchor
+-              component={Link}
+-              to={APP_ROUTE.SETTINGS.WORKSPACE.MEMBERS}
+-              c="dimmed"
+-              inherit
+-            >
+-              {t("Members")}
+-            </Anchor>
+-            {profile && (
+-              <>
+-                {" / "}
++          {/* Neo: only admins list the workspace's members, so only they get
++              the link back to that list. */}
++          {(isAdmin || profile) && (
++            <Text size="sm" c="dimmed">
++              {isAdmin && (
++                <>
++                  <Anchor
++                    component={Link}
++                    to={APP_ROUTE.SETTINGS.WORKSPACE.MEMBERS}
++                    c="dimmed"
++                    inherit
++                  >
++                    {t("Members")}
++                  </Anchor>
++                  {profile && " / "}
++                </>
++              )}
++              {profile && (
+                 <Text component="span" c="bright" fw={500}>
+                   {profile.name}
+                 </Text>
+-              </>
+-            )}
+-          </Text>
++              )}
++            </Text>
++          )}
+ 
+           {notFound ? (
+             <EmptyState

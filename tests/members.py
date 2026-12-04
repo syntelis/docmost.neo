@@ -9,6 +9,8 @@ them can see:
   default "Everyone" group, so it does not connect them
 - members get 403 on the workspace member list, invitations and groups
 - @-mention suggestions show members only the people and groups of their spaces
+- a member opens the profile of themselves and of a person of their spaces,
+  and gets "not found" for anybody else
 - the admin still sees everyone
 - Docmost reports this build's version (TEST_VERSION, <upstream>+syntelis.<ours>)
   and serves the web app with its runtime config
@@ -119,6 +121,12 @@ def suggest(tok, query=""):
     return sorted(u["name"] for u in d["users"]), sorted(g["name"] for g in d["groups"])
 
 
+def profile(tok, user_id):
+    """The three calls the person profile page makes, as status codes."""
+    return tuple(call(p, {"userId": user_id, "limit": 10}, tok)[0]
+                 for p in ["/users/info", "/users/spaces", "/users/recent-pages"])
+
+
 def run():
     s, d, cookies = call("/auth/setup", {"workspaceName": "Test", "name": "Admin",
                                          "email": "admin@t.test", "password": PW})
@@ -135,7 +143,8 @@ def run():
         assert s == 200, (who, s, d)
 
     alice, carol = login("alice@t.test"), login("carol@t.test")
-    uid = {w: sql(f"SELECT id FROM users WHERE email = '{w}@t.test'") for w in ["alice", "bob", "carol"]}
+    uid = {w: sql(f"SELECT id FROM users WHERE email = '{w}@t.test'")
+           for w in ["admin", "alice", "bob", "carol"]}
 
     general = sql("SELECT id FROM spaces WHERE slug = 'general'")
     everyone = sql("SELECT id FROM groups WHERE is_default")
@@ -174,6 +183,22 @@ def run():
     expect("alice cannot find carol by name", users == [], str(users))
     s, _, _ = call("/spaces/members", {"spaceId": ab}, alice)
     expect("alice lists the members of AB", s == 200, str(s))
+
+    expect("alice opens her own profile", profile(alice, uid["alice"]) == (200, 200, 200),
+           str(profile(alice, uid["alice"])))
+    expect("alice opens bob's profile (they share AB)",
+           profile(alice, uid["bob"]) == (200, 200, 200), str(profile(alice, uid["bob"])))
+    s, d, _ = call("/users/spaces", {"userId": uid["bob"], "limit": 10}, alice)
+    expect("bob's profile shows only AB",
+           s == 200 and [sp["slug"] for sp in items(d)] == ["ab"], f"{s} {d}")
+    expect("alice does not find carol's profile",
+           profile(alice, uid["carol"]) == (404, 404, 404), str(profile(alice, uid["carol"])))
+    expect("carol opens her own profile, though she is in no space",
+           profile(carol, uid["carol"]) == (200, 200, 200), str(profile(carol, uid["carol"])))
+    expect("carol does not find alice's profile",
+           profile(carol, uid["alice"]) == (404, 404, 404), str(profile(carol, uid["alice"])))
+    expect("the admin opens carol's profile",
+           profile(admin, uid["carol"]) == (200, 200, 200), str(profile(admin, uid["carol"])))
 
     s, d, _ = call("/version", {}, admin)
     current = d.get("data", d).get("currentVersion") if s == 200 else None
