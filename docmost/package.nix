@@ -96,33 +96,72 @@
     meta.license = lib.licenses.agpl3Only;
   };
 
-  # The image has upstream's layout: Docmost in /app, run from /app/apps/server
-  # (it resolves its storage as <cwd>/../../data/storage, the volume). /app is a
-  # real copy, without node_modules, because Docmost writes into it at startup
-  # (apps/client/dist/index.html gets the runtime config). The node_modules
-  # directories (the bulk) are symlinks into the store.
+  # The image root has upstream's layout: Docmost in /app, run from
+  # /app/apps/server (it resolves its storage as <cwd>/../../data/storage, the
+  # volume). /app is a real copy, without node_modules, because Docmost writes
+  # into it at startup (apps/client/dist/index.html gets the runtime config).
+  # The node_modules directories (the bulk) are symlinks into the store.
+  imageRoot = pkgs.symlinkJoin {
+    name = "docmost-agpl-image-root";
+    paths = [
+      pkgs.dockerTools.caCertificates
+      (pkgs.dockerTools.fakeNss.override {
+        extraPasswdLines = ["node:x:1000:1000::/home/node:/bin/false"];
+        extraGroupLines = ["node:x:1000:"];
+      })
+    ];
+    postBuild = ''
+      cd $out
+      mkdir -p app/data/storage home/node tmp
+      ${pkgs.gnutar}/bin/tar -C ${docmost} --exclude=node_modules -cf - . | ${pkgs.gnutar}/bin/tar -C app -xf -
+      # The copy keeps the store's read-only directories; the symlinks below go
+      # into them, and Docmost writes into /app at startup (`perms` gives the
+      # files u+w in the image, which the store itself cannot keep).
+      chmod -R u+w app
+      (cd ${docmost} && ${pkgs.findutils}/bin/find . -name node_modules -prune -print) | while read -r d; do
+        ln -s ${docmost}/"$d" app/"$d"
+      done
+    '';
+  };
+
+  # The image Neo runs. nix2container, not dockerTools: a load of a stream
+  # produced and read the whole tar every time (96 s and 132 s measured on
+  # meilen, once per copy), nix2container copies only the blobs Docker lacks,
+  # and Neo refuses dockerTools images. `nix2container` is Neo's pin, given to a
+  # NixOS module as the module argument of that name and to perSystem as the
+  # argument of that name; this plugin has no nix2container input of its own.
+  #
   # `name` is the image repository: each copy of the plugin loads its own.
-  mkImage = name:
-    pkgs.dockerTools.streamLayeredImage {
+  mkImage = {
+    name,
+    nix2container,
+  }:
+    nix2container.buildImage {
       inherit name;
-      contents = [
-        pkgs.dockerTools.caCertificates
-        (pkgs.dockerTools.fakeNss.override {
-          extraPasswdLines = ["node:x:1000:1000::/home/node:/bin/false"];
-          extraGroupLines = ["node:x:1000:"];
-        })
+      copyToRoot = [imageRoot];
+      # The owner and the modes the Nix store cannot keep: Docmost runs as
+      # 1000:1000 and writes into /app and $HOME. dockerTools did this with
+      # chown / chmod under fakeroot.
+      perms = [
+        {
+          path = imageRoot;
+          regex = "/(app|home/node)($|/)";
+          # u+w over a tree of 0444 and 0555 files, without flattening +x.
+          orMode = "0200";
+          uid = 1000;
+          gid = 1000;
+          uname = "node";
+          gname = "node";
+        }
+        {
+          path = imageRoot;
+          regex = "/tmp$";
+          mode = "1777";
+        }
       ];
-      fakeRootCommands = ''
-        mkdir -p app/data/storage home/node tmp
-        chmod 1777 tmp
-        ${pkgs.gnutar}/bin/tar -C ${docmost} --exclude=node_modules -cf - . | ${pkgs.gnutar}/bin/tar -C app -xf -
-        (cd ${docmost} && ${pkgs.findutils}/bin/find . -name node_modules -prune -print) | while read -r d; do
-          ln -s ${docmost}/"$d" app/"$d"
-        done
-        chmod -R u+w app
-        chown -R 1000:1000 app home/node
-      '';
-      enableFakechroot = false;
+      # One layer per big store path (node, the node_modules closure), so a
+      # Docmost release copies /app and not the whole image.
+      maxLayers = 40;
       config = {
         User = "1000:1000";
         WorkingDir = "/app/apps/server";

@@ -1,6 +1,7 @@
 # checks.<system>.copies: Neo with this plugin twice, once without a prefix
 # (Neo's own Docmost, running the AGPL image) and once with the prefix "dev"
-# (dev-docmost, a Docmost of its own), with single sign-on and MCP on.
+# (dev-docmost, a Docmost of its own), with single sign-on and MCP on. It also
+# checks that Neo loads both images (neo.core.images, no loader unit).
 #
 # neo-plugin-instances cannot cover dev-docmost: it only switches on the
 # services the copy without a prefix has. This check evaluates the whole system
@@ -70,9 +71,36 @@
         ok = lib.hasPrefix "docmost-agpl:" images.docmost;
         what = "docmost runs ${images.docmost}, not docmost-agpl:<hash>";
       }
+      # Neo loads the image, so there is no loader unit; the image is declared
+      # and the preStart of the container that runs it loads it.
       {
-        ok = lib.elem "docmost-agpl-image" units;
-        what = "docmost-agpl-image unit missing";
+        ok = lib.all (u: !(lib.hasSuffix "-image" u)) units;
+        what = "a loader unit is left: ${toString (lib.filter (lib.hasSuffix "-image") units)}";
+      }
+      {
+        ok = system.neo.core.images ? docmost-agpl && system.neo.core.images ? dev-docmost-agpl;
+        what = "neo.core.images has ${toString (lib.attrNames system.neo.core.images)}, not docmost-agpl and dev-docmost-agpl";
+      }
+      {
+        ok = lib.all (c: lib.hasInfix "neo-image-load start ${c.image'}" system.systemd.services."docker-${c.name}".preStart) [
+          {
+            name = "docmost";
+            image' = "docmost-agpl";
+          }
+          {
+            name = "dev-docmost";
+            image' = "dev-docmost-agpl";
+          }
+        ];
+        what = "a Docmost container does not load its image in its preStart";
+      }
+      {
+        ok = lib.all (c: system.virtualisation.oci-containers.containers.${c}.pull == "never") ["docmost" "dev-docmost"];
+        what = "a Docmost container may pull its Nix-built image";
+      }
+      {
+        ok = system.warnings == [];
+        what = "the system warns: ${toString system.warnings}";
       }
       # The copy with a prefix: a whole Docmost under dev-*.
       {
@@ -84,7 +112,7 @@
         what = "dev-docmost sidecars missing: ${toString (lib.attrNames images)}";
       }
       {
-        ok = lib.all (u: lib.elem u units) (dev.systemdUnits ++ ["dev-docmost-agpl-image" "dev-docmost-sso-setup" "dev-docmost-space-admins"]);
+        ok = lib.all (u: lib.elem u units) (dev.systemdUnits ++ ["dev-docmost-sso-setup" "dev-docmost-space-admins"]);
         what = "dev-docmost units missing: ${toString (lib.subtractLists units dev.systemdUnits)}";
       }
       {

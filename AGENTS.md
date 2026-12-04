@@ -12,7 +12,8 @@ Docmost is built with Nix from `docmost/source.nix` (upstream release from the `
 - **License:** everything here is AGPL-3.0-only. Never copy code from Docmost's enterprise directories (`apps/client/src/ee`, `packages/ee`, `packages/base-formula`, the server `ee` submodule); stand-ins are written from how AGPL code uses a name, nothing else. `source.nix` fails on any file that still carries the Enterprise License.
 - **Patches:** one concern per patch in `docmost/patches/`, made with `git format-patch` against the pinned tag (README → "Change or add a patch"). They apply without fuzz.
 - **Updates:** the `/update` skill. By hand: `nix run .#update` (latest stable tag, relock, `.#source`), `nix flake update neo` (then port Neo's Docmost changes), `nix flake check`, `nix run .#test` (image build + API tests on localhost). Do not hand-edit the tag elsewhere.
-- **Checks:** `neo-plugin-instances` only switches on services of the copy without a prefix, so it does not cover `<prefix>-docmost`; `checks.copies` (`modules/checks.nix`) does.
+- **Image:** `docmost/package.nix` (`mkImage`) builds it with nix2container (Neo's pin, the `nix2container` module / perSystem argument) and both services declare it in `neo.core.images`, outside `mkIf`, so Neo loads it: in the container's preStart and already during a switch, before the running Docmost stops. No loader unit of our own and never `dockerTools`; Neo refuses it.
+- **Checks:** `neo-plugin-instances` only switches on services of the copy without a prefix, so it does not cover `<prefix>-docmost`; `checks.copies` (`modules/checks.nix`) does, including that Neo loads both images and no loader unit is left.
 - **Tests:** `tests/members.py` covers what members can see. Add a check for every behaviour a patch adds.
 
 ## Before you change anything

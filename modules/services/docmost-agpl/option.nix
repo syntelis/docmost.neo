@@ -19,8 +19,9 @@
               {
                 enabled = lib.neo.mkEnableOption "Run Docmost from its open-source code only, so members see only the people of their own spaces" {rank = 0;};
               }
-              # Loads the Nix-built image; listed so the web UI shows its status.
-              // lib.neo.mkSystemdUnits ["${name}-image"]
+              # No unit of its own: Neo loads the image in the preStart of the
+              # Docmost container that runs it (neo.core.images).
+              // lib.neo.mkSystemdUnits []
               // lib.neo.mkServiceMeta {
                 category = "Files";
                 icon = ./icon.png;

@@ -2,21 +2,28 @@
 #   nix build .#source   Docmost's AGPL source with the patches applied (fast:
 #                        the test that every patch still applies). Also a check.
 #   nix build .#docmost  Docmost built from .#source (what the image runs).
-#   nix build .#image    The OCI image, as a script that streams it to stdout
-#                        (`$(nix build .#image --print-out-paths) | docker load`).
+#   nix build .#image    The OCI image (a nix2container manifest; copy it into
+#                        Docker with `nix run .#image.copyToDockerDaemon`).
 #   nix run .#update     Move to the latest stable Docmost release (or
 #                        `-- vX.Y.Z`), relock and build .#source.
 #   nix run .#test       Build the image from .#source with upstream's
 #                        Dockerfile and run the API tests against it on
 #                        localhost (Docker; Postgres and Redis containers).
 {inputs, ...}: {
-  perSystem = {pkgs, ...}: let
+  perSystem = {
+    pkgs,
+    nix2container,
+    ...
+  }: let
     build = import ../docmost/package.nix {
       inherit pkgs;
       src = inputs.docmost;
     };
     inherit (build) source;
-    image = build.mkImage "docmost-agpl";
+    image = build.mkImage {
+      inherit nix2container;
+      name = "docmost-agpl";
+    };
   in {
     packages = {
       inherit source image;
@@ -102,7 +109,7 @@
         export TEST_VERSION=${pkgs.lib.escapeShellArg source.version}
         image=${image.imageName}:${image.imageTag}
         echo "Loading $image (Docmost ${source.version})"
-        ${image} | docker load
+        ${pkgs.lib.getExe image.copyToDockerDaemon}
         exec python3 -I ${../tests/members.py} "$image"
       '';
     };

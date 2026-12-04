@@ -6,24 +6,16 @@
 # Production layout: app + Postgres + Redis. UI behind tinyauth; /api/health for probes.
 # With sso (default) the docmost-sso bridge signs tinyauth users into Docmost;
 # with mcp (default) docmost-mcp serves /mcp with OAuth sign-in through tinyauth.
-{inputs, ...}: {
+{...}: {
   neoPlugin.modules.docmost-stack-option = {
     config,
     lib,
-    pkgs,
     plugin,
     ...
   }:
     with lib;
     with {inherit (lib.neo) mkOption mkEnableOption;}; let
       name = plugin.name "docmost";
-      # Must match default.nix.
-      loader = import ../../../docmost/image-unit.nix {
-        inherit pkgs;
-        src = inputs.docmost;
-        repo = plugin.name "docmost-agpl";
-        container = name;
-      };
       ssoGroup = lib.neo.ui.mkGroup {
         id = "sso";
         label = "Single sign-on";
@@ -149,8 +141,9 @@
                 ];
               }
               // lib.neo.mkContainerDefinitions {
-                # Built from Docmost's AGPL source and loaded by ${loader.unit}.
-                ${name} = loader.image;
+                # Built from Docmost's AGPL source (default.nix) and loaded by
+                # Neo in this container's preStart (neo.core.images).
+                ${name} = config.neo.core.images.${plugin.name "docmost-agpl"}.ref;
                 "${name}-db" = "postgres:18";
                 "${name}-redis" = "redis:8-alpine";
                 # Tinyauth sign-in bridge (sso.py); only run while sso is active.
@@ -162,11 +155,11 @@
                 systemdUnits = mkOption {
                   type = types.listOf types.str;
                   default =
-                    [loader.unit "docker-${name}" "docker-${name}-db" "docker-${name}-redis"]
+                    ["docker-${name}" "docker-${name}-db" "docker-${name}-redis"]
                     ++ optionals ssoActive ["docker-${name}-sso" "${name}-sso-setup" "${name}-space-admins"]
                     ++ optionals mcpActive ["docker-${name}-mcp"];
                   internal = true;
-                  description = "Systemd units of Docmost (and the unit that loads its image) and, with tinyauth SSO, its sign-in bridge, space admin sync and MCP server.";
+                  description = "Systemd units of Docmost and, with tinyauth SSO, its sign-in bridge, space admin sync and MCP server.";
                 };
               }
               // lib.neo.mkSystemdTimers (optionals ssoActive ["${name}-space-admins"])

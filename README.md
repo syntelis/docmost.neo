@@ -57,7 +57,7 @@ enabled = true
 # appSecret and dbPassword: press Generate in the web UI
 ```
 
-It runs at `https://dev-docmost.<domain>` as the containers `dev-docmost`, `dev-docmost-db`, `dev-docmost-redis`, `dev-docmost-sso` and `dev-docmost-mcp`, with its data in `<appdata>/dev-docmost`. Its image is loaded by `dev-docmost-agpl-image` as `dev-docmost-agpl:<nix hash>`. Each prefix gives one more Docmost.
+It runs at `https://dev-docmost.<domain>` as the containers `dev-docmost`, `dev-docmost-db`, `dev-docmost-redis`, `dev-docmost-sso` and `dev-docmost-mcp`, with its data in `<appdata>/dev-docmost`. Neo loads its image as `dev-docmost-agpl:<nix hash>`. Each prefix gives one more Docmost.
 
 How the copies differ:
 
@@ -68,9 +68,9 @@ That copy must follow Neo's changes to its Docmost. The `/update` skill compares
 
 Docmost is compiled by Nix ([`docmost/package.nix`](docmost/package.nix)) as part of the system, so it happens when the system is built (`neo update` / `neo build`), not when it is activated. A build that fails stops the update before anything changes. The build needs a few GB of RAM and some minutes the first time; the npm packages are fetched by a fixed-output derivation pinned in [`docmost/pnpm-deps.hash`](docmost/pnpm-deps.hash).
 
-On activation, `docmost-agpl-image` (a oneshot before `docker-docmost`) only loads the finished image into Docker as `docmost-agpl:<nix hash>`, which the Docmost container runs, and removes older ones. Switching an existing Docmost to this build keeps all data: the database migrations are the same.
+The image is declared in `neo.core.images`, so Neo loads the finished image into Docker as `docmost-agpl:<nix hash>`, which the Docmost container runs: in the container's preStart (under one lock per image) and already during a switch, while the running Docmost still answers. Afterwards it removes the older tags. There is no loader unit; the one this plugin had could miss a new image during a switch. Switching an existing Docmost to this build keeps all data: the database migrations are the same.
 
-Neo's image updater still tries to pull `docmost-agpl:<nix hash>`; that fails harmlessly (no registry has it), so it never restarts Docmost. New Docmost versions come with new commits of this plugin instead (next sections).
+Neo's image updater leaves `docmost-agpl:<nix hash>` out of its pulls. New Docmost versions come with new commits of this plugin instead (next sections).
 
 ## Versions
 
@@ -118,7 +118,7 @@ Same flow: clone Docmost at the pinned tag (`grep docmost/docmost modules/inputs
 |---------|--------------|
 | `nix build .#source` | Docmost's AGPL source with the stand-ins and patches; the quick test that everything still applies |
 | `nix build .#docmost` | Docmost built from `.#source` with Nix |
-| `nix build .#image` | The OCI image, as a script that streams it (`$(nix build .#image --print-out-paths) \| docker load`) |
+| `nix build .#image` | The OCI image (a nix2container manifest; `nix run .#image.copyToDockerDaemon` copies it into Docker) |
 | `nix run .#pnpm-hash` | Recomputes `docmost/pnpm-deps.hash` after `pnpm-lock.yaml` changed |
 | `nix run .#test` | Builds the image with Nix, loads it and runs [`tests/members.py`](tests/members.py) against it with throwaway Postgres and Redis containers on `127.0.0.1:3999` (`TEST_PORT` to change, `TEST_KEEP=1` to leave it running) |
 | `nix run .#update` | Moves to the latest stable Docmost release, builds `.#source`, updates the pnpm hash |
@@ -130,13 +130,12 @@ Running the tests against the official image (`python3 tests/members.py docmost/
 | Path | Role |
 |------|------|
 | `docmost/source.nix` | Upstream release → enterprise code removed → stand-ins → patches → version stamp |
-| `docmost/package.nix` | Docmost built with Nix, and the OCI image |
+| `docmost/package.nix` | Docmost built with Nix, and the OCI image (nix2container, declared in `neo.core.images`) |
 | `docmost/syntelis-version` | Our version (the part after `+syntelis.`) |
 | `docmost/pnpm-deps.hash` | Hash of the npm packages in `pnpm-lock.yaml` |
 | `docmost/patches/` | Our changes to Docmost, applied in order |
 | `docmost/agpl/client-ee/` | AGPL stand-ins for the web app's enterprise modules |
 | `docmost/agpl/base-formula/` | Empty AGPL stand-in for the enterprise `@docmost/base-formula` package |
-| `docmost/image-unit.nix` | The image and the unit that loads it into Docker, for both services |
 | `modules/services/docmost-agpl/` | Copy without a prefix: points Neo's Docmost at the image |
 | `modules/services/docmost/` | Copy with a prefix: a whole Docmost (`<prefix>-docmost`), adapted from Neo's |
 | `modules/checks.nix` | `checks.copies` |

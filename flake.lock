@@ -221,22 +221,44 @@
         "flake-parts": "flake-parts_2",
         "hermes-agent": "hermes-agent",
         "import-tree": "import-tree_2",
+        "nix2container": "nix2container",
         "nixpkgs": [
           "nixpkgs"
         ],
         "pyproject-nix": "pyproject-nix"
       },
       "locked": {
-        "lastModified": 1795889262,
-        "narHash": "sha256-wEE0ufXclnb5Kb553DuDn6qiy5zx1gC3jkR+l/I0i1Y=",
+        "lastModified": 1796398973,
+        "narHash": "sha256-l+N682wNkgnMPJvB4S5EBnIObCrlHfk7vYOF0bNR/d0=",
         "owner": "madebydamo",
         "repo": "neo",
-        "rev": "96dcf89ce33ba975e84ee22fbaa4e703c3d69a47",
+        "rev": "1858487e65f2c3d771a13bf1e7bbfc382b545b43",
         "type": "github"
       },
       "original": {
         "owner": "madebydamo",
         "repo": "neo",
+        "type": "github"
+      }
+    },
+    "nix2container": {
+      "inputs": {
+        "nixpkgs": [
+          "neo",
+          "nixpkgs"
+        ]
+      },
+      "locked": {
+        "lastModified": 1793342482,
+        "narHash": "sha256-poBaF2bJUH3yGMav3TSOi7k84jy8BnU8HD6PONQAwak=",
+        "owner": "nlewo",
+        "repo": "nix2container",
+        "rev": "42d1df94f001a9416ef08be7b305144074aca9d2",
+        "type": "github"
+      },
+      "original": {
+        "owner": "nlewo",
+        "repo": "nix2container",
         "type": "github"
       }
     },

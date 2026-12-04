@@ -1,7 +1,7 @@
 # A Docmost of its own for a copy of this plugin with a prefix (<prefix>-docmost):
 # app + Postgres + Redis, the tinyauth sign-in bridge, the MCP server and the
 # space admin sync, running the image built from Docmost's AGPL source
-# (../../docmost/image-unit.nix).
+# (../../docmost/package.nix, declared in neo.core.images and loaded by Neo).
 #
 # Copied from Neo's built-in Docmost (nix/services/docmost of the Neo revision
 # in flake.lock, MIT licensed, see NOTICE) with every name through plugin.name;
@@ -23,17 +23,19 @@
     lib,
     pkgs,
     plugin,
+    nix2container,
     ...
   }:
     with lib; let
       name = plugin.name "docmost";
       cfg = config.neo.services.${name};
-      # Loads the image built from Docmost's AGPL source before docker-<name>.
-      loader = import ../../../docmost/image-unit.nix {
+      # The image built from Docmost's AGPL source, loaded by Neo
+      # (neo.core.images): in this container's preStart and already during a
+      # switch, before the running Docmost stops. No loader unit of our own.
+      imageName = plugin.name "docmost-agpl";
+      build = import ../../../docmost/package.nix {
         inherit pkgs;
         src = inputs.docmost;
-        repo = plugin.name "docmost-agpl";
-        container = name;
       };
       appdata = cfg.appdata;
       domain = config.neo.services.swag.domain;
@@ -76,258 +78,268 @@
       '';
     in
       optionalAttrs (plugin.prefix != "") {
-        config = mkIf cfg.enabled (mkMerge [
-          {inherit (loader) systemd;}
+        config = mkMerge [
+          # Outside mkIf: the container option reads the ref also while the
+          # service is off. An image no container runs is never built or copied.
           {
-            # Uptime check: a path the app answers itself without a login (auth.publicPaths).
-            neo.monitoring.apps.${name}.uptimePath = "/api/health";
+            neo.core.images.${imageName}.image = build.mkImage {
+              inherit nix2container;
+              name = imageName;
+            };
           }
-          (lib.neo.mkPostgresSidecar config {
-            name = "${name}-db";
-            image = cfg.containers."${name}-db";
-            inherit appdata;
-            db = "docmost";
-            password = dbPassword;
-            # The Postgres 18 official image expects the volume here, not at .../data.
-            dataPath = "/var/lib/postgresql";
-          })
-          (lib.neo.mkRedisSidecar config {
-            name = "${name}-redis";
-            image = cfg.containers."${name}-redis";
-            inherit appdata;
-            cmd = ["redis-server" "--appendonly" "yes" "--maxmemory-policy" "noeviction"];
-          })
-          {
-            assertions =
-              lib.neo.requireSecrets name cfg [
-                {
-                  name = "appSecret";
-                  minLength = 32;
-                }
-                "dbPassword"
-              ]
-              ++ map (group: {
-                assertion = stringLength (lib.trim group) >= 2 && stringLength group <= 100 && !(hasInfix "," group);
-                message = "neo.services.${name}.syncGroups: '${group}' must be 2 to 100 characters without a comma (Docmost's group name rules; the sign-in header separates groups by comma).";
-              })
-              cfg.syncGroups;
 
-            neo.core.containerDirs.${name} = [
-              "${appdata}/storage"
-            ];
-
-            virtualisation.oci-containers.containers = {
-              ${name} = {
-                image = cfg.containers.${name};
-                environment =
+          (mkIf cfg.enabled (mkMerge [
+            {
+              # Uptime check: a path the app answers itself without a login (auth.publicPaths).
+              neo.monitoring.apps.${name}.uptimePath = "/api/health";
+            }
+            (lib.neo.mkPostgresSidecar config {
+              name = "${name}-db";
+              image = cfg.containers."${name}-db";
+              inherit appdata;
+              db = "docmost";
+              password = dbPassword;
+              # The Postgres 18 official image expects the volume here, not at .../data.
+              dataPath = "/var/lib/postgresql";
+            })
+            (lib.neo.mkRedisSidecar config {
+              name = "${name}-redis";
+              image = cfg.containers."${name}-redis";
+              inherit appdata;
+              cmd = ["redis-server" "--appendonly" "yes" "--maxmemory-policy" "noeviction"];
+            })
+            {
+              assertions =
+                lib.neo.requireSecrets name cfg [
                   {
-                    APP_URL = lib.neo.publicUrl config cfg;
-                    REDIS_URL = "redis://${name}-redis:6379";
+                    name = "appSecret";
+                    minLength = 32;
                   }
-                  # With SSO, a short session sends people through the bridge (and its
-                  # role / group sync) every few days; tinyauth signs them back in
-                  # without a prompt. Docmost's default is 90 days.
-                  // lib.optionalAttrs ssoActive {
-                    JWT_TOKEN_EXPIRES_IN = "5d";
-                  };
-                volumes = [
-                  "${appdata}/storage:/app/data/storage"
-                ];
-              };
+                  "dbPassword"
+                ]
+                ++ map (group: {
+                  assertion = stringLength (lib.trim group) >= 2 && stringLength group <= 100 && !(hasInfix "," group);
+                  message = "neo.services.${name}.syncGroups: '${group}' must be 2 to 100 characters without a comma (Docmost's group name rules; the sign-in header separates groups by comma).";
+                })
+                cfg.syncGroups;
 
-              "${name}-sso" = mkIf ssoActive {
-                image = cfg.containers."${name}-sso";
-                cmd = ["python3" "/app/sso.py"];
-                environment = {
-                  PORT = toString ssoPort;
-                  DOCMOST_URL = "http://${name}:${toString cfg.port}";
-                  SERVICE_EMAIL = serviceEmail;
-                  MAIL_DOMAIN = domain;
-                  LOGOUT_URL = "${lib.neo.publicUrl config tinyauthCfg}/logout";
-                  ADMINS = concatStringsSep "," cfg.admins;
-                  ADMIN_GROUPS = concatStringsSep "," cfg.adminGroups;
-                  SYNC_GROUPS = concatStringsSep "," cfg.syncGroups;
-                  SQL_STATUS_DIR = sqlStatusMount;
-                };
-                volumes = [
-                  "${./sso.py}:/app/sso.py:ro"
-                  "${sqlStatusDir}:${sqlStatusMount}:ro"
-                ];
-              };
+              neo.core.containerDirs.${name} = [
+                "${appdata}/storage"
+              ];
 
-              "${name}-mcp" = mkIf mcpActive {
-                image = cfg.containers."${name}-mcp";
-                cmd = ["python3" "/app/mcp.py"];
-                environment = {
-                  PORT = toString mcpPort;
-                  PUBLIC_URL = lib.neo.publicUrl config cfg;
-                  # sso.py (sign-in, Docmost login) reads these (keys: containerEnv).
-                  DOCMOST_URL = "http://${name}:${toString cfg.port}";
-                  SERVICE_EMAIL = serviceEmail;
-                  MAIL_DOMAIN = domain;
-                  ADMINS = concatStringsSep "," cfg.admins;
-                  ADMIN_GROUPS = concatStringsSep "," cfg.adminGroups;
-                  SYNC_GROUPS = concatStringsSep "," cfg.syncGroups;
-                  SQL_STATUS_DIR = sqlStatusMount;
-                };
-                volumes = [
-                  "${./sso.py}:/app/sso.py:ro"
-                  "${./mcp.py}:/app/mcp.py:ro"
-                  "${sqlStatusDir}:${sqlStatusMount}:ro"
-                ];
-              };
-            };
-
-            # Secrets reach the containers through rendered env files.
-            neo.core.secrets.containerEnv =
-              {
+              virtualisation.oci-containers.containers = {
                 ${name} = {
-                  APP_SECRET = cfg.appSecret;
-                  DATABASE_URL = "postgresql://docmost:${dbPassword}@${name}-db:5432/docmost";
+                  image = cfg.containers.${name};
+                  environment =
+                    {
+                      APP_URL = lib.neo.publicUrl config cfg;
+                      REDIS_URL = "redis://${name}-redis:6379";
+                    }
+                    # With SSO, a short session sends people through the bridge (and its
+                    # role / group sync) every few days; tinyauth signs them back in
+                    # without a prompt. Docmost's default is 90 days.
+                    // lib.optionalAttrs ssoActive {
+                      JWT_TOKEN_EXPIRES_IN = "5d";
+                    };
+                  volumes = [
+                    "${appdata}/storage:/app/data/storage"
+                  ];
                 };
-              }
-              // lib.optionalAttrs ssoActive {
-                "${name}-sso" = {
-                  SSO_KEY = ssoKey;
-                  SWAG_KEY = swagKey;
+
+                "${name}-sso" = mkIf ssoActive {
+                  image = cfg.containers."${name}-sso";
+                  cmd = ["python3" "/app/sso.py"];
+                  environment = {
+                    PORT = toString ssoPort;
+                    DOCMOST_URL = "http://${name}:${toString cfg.port}";
+                    SERVICE_EMAIL = serviceEmail;
+                    MAIL_DOMAIN = domain;
+                    LOGOUT_URL = "${lib.neo.publicUrl config tinyauthCfg}/logout";
+                    ADMINS = concatStringsSep "," cfg.admins;
+                    ADMIN_GROUPS = concatStringsSep "," cfg.adminGroups;
+                    SYNC_GROUPS = concatStringsSep "," cfg.syncGroups;
+                    SQL_STATUS_DIR = sqlStatusMount;
+                  };
+                  volumes = [
+                    "${./sso.py}:/app/sso.py:ro"
+                    "${sqlStatusDir}:${sqlStatusMount}:ro"
+                  ];
                 };
-              }
-              // lib.optionalAttrs mcpActive {
-                "${name}-mcp" = {
-                  MCP_KEY = mcpKey;
-                  SSO_KEY = ssoKey;
-                  SWAG_KEY = swagKey;
+
+                "${name}-mcp" = mkIf mcpActive {
+                  image = cfg.containers."${name}-mcp";
+                  cmd = ["python3" "/app/mcp.py"];
+                  environment = {
+                    PORT = toString mcpPort;
+                    PUBLIC_URL = lib.neo.publicUrl config cfg;
+                    # sso.py (sign-in, Docmost login) reads these (keys: containerEnv).
+                    DOCMOST_URL = "http://${name}:${toString cfg.port}";
+                    SERVICE_EMAIL = serviceEmail;
+                    MAIL_DOMAIN = domain;
+                    ADMINS = concatStringsSep "," cfg.admins;
+                    ADMIN_GROUPS = concatStringsSep "," cfg.adminGroups;
+                    SYNC_GROUPS = concatStringsSep "," cfg.syncGroups;
+                    SQL_STATUS_DIR = sqlStatusMount;
+                  };
+                  volumes = [
+                    "${./sso.py}:/app/sso.py:ro"
+                    "${./mcp.py}:/app/mcp.py:ro"
+                    "${sqlStatusDir}:${sqlStatusMount}:ro"
+                  ];
                 };
               };
 
-            systemd.tmpfiles.rules = mkIf ssoActive ["d ${sqlStatusDir} 0755 root root -"];
+              # Secrets reach the containers through rendered env files.
+              neo.core.secrets.containerEnv =
+                {
+                  ${name} = {
+                    APP_SECRET = cfg.appSecret;
+                    DATABASE_URL = "postgresql://docmost:${dbPassword}@${name}-db:5432/docmost";
+                  };
+                }
+                // lib.optionalAttrs ssoActive {
+                  "${name}-sso" = {
+                    SSO_KEY = ssoKey;
+                    SWAG_KEY = swagKey;
+                  };
+                }
+                // lib.optionalAttrs mcpActive {
+                  "${name}-mcp" = {
+                    MCP_KEY = mcpKey;
+                    SSO_KEY = ssoKey;
+                    SWAG_KEY = swagKey;
+                  };
+                };
 
-            # The SQL setup below reads the SSO key at runtime.
-            neo.core.secrets.templates = mkIf ssoActive {
-              "${name}-sso-key" = {
-                content = ssoKey;
-                restartUnits = ["${name}-sso-setup.service"];
+              systemd.tmpfiles.rules = mkIf ssoActive ["d ${sqlStatusDir} 0755 root root -"];
+
+              # The SQL setup below reads the SSO key at runtime.
+              neo.core.secrets.templates = mkIf ssoActive {
+                "${name}-sso-key" = {
+                  content = ssoKey;
+                  restartUnits = ["${name}-sso-setup.service"];
+                };
               };
-            };
 
-            # Fresh Docmost: create the workspace with the service account as owner.
-            # Existing workspace: add the service account as admin in SQL. Then set
-            # every account's password to HMAC(ssoKey, email) (pgcrypto, bcrypt like
-            # Docmost); accounts made before SSO switch over here. Runs again on
-            # every container restart, so a new appSecret re-keys all accounts.
-            systemd.services."${name}-sso-setup" = mkIf ssoActive (lib.neo.mkSetupService {
-              inherit pkgs;
-              name = "${name}-sso-setup";
-              description = "Prepare Docmost${plugin.label} accounts for tinyauth sign-in";
-              containers = [name "${name}-db" "${name}-sso"];
-              path = [pkgs.docker];
-              retryInterval = 10;
-              script = ''
-                set -euo pipefail
-                docker exec ${name}-sso python3 /app/sso.py setup
-                ${runSql {
-                  marker = "sso-setup";
-                  args = ''-v key="$(cat ${ssoKeyFile})"'';
-                  sql = ''
-                    SET client_min_messages = warning;
-                    CREATE EXTENSION IF NOT EXISTS pgcrypto;
-                    INSERT INTO users (email, name, role, workspace_id, email_verified_at)
-                    SELECT :'svc', 'Neo SSO', 'admin', w.id, now()
-                    FROM (SELECT id FROM workspaces ORDER BY created_at LIMIT 1) w
-                    WHERE NOT EXISTS (
-                      SELECT 1 FROM users u WHERE u.email = :'svc' AND u.workspace_id = w.id
-                    );
-                    -- pgcrypto only reads $2a$; Docmost's $2b$ hashes are the same bcrypt.
-                    UPDATE users SET password = crypt(p.pw, gen_salt('bf', 12))
-                    FROM (
-                      SELECT id, encode(hmac(lower(email), :'key', 'sha256'), 'hex') AS pw
-                      FROM users WHERE deleted_at IS NULL
-                    ) p
-                    WHERE users.id = p.id
-                      AND (
-                        users.password IS NULL
-                        OR users.password NOT LIKE '$2_$%'
-                        OR overlay(users.password placing '$2a$' from 1 for 4)
-                          <> crypt(p.pw, overlay(users.password placing '$2a$' from 1 for 4))
+              # Fresh Docmost: create the workspace with the service account as owner.
+              # Existing workspace: add the service account as admin in SQL. Then set
+              # every account's password to HMAC(ssoKey, email) (pgcrypto, bcrypt like
+              # Docmost); accounts made before SSO switch over here. Runs again on
+              # every container restart, so a new appSecret re-keys all accounts.
+              systemd.services."${name}-sso-setup" = mkIf ssoActive (lib.neo.mkSetupService {
+                inherit pkgs;
+                name = "${name}-sso-setup";
+                description = "Prepare Docmost${plugin.label} accounts for tinyauth sign-in";
+                containers = [name "${name}-db" "${name}-sso"];
+                path = [pkgs.docker];
+                retryInterval = 10;
+                script = ''
+                  set -euo pipefail
+                  docker exec ${name}-sso python3 /app/sso.py setup
+                  ${runSql {
+                    marker = "sso-setup";
+                    args = ''-v key="$(cat ${ssoKeyFile})"'';
+                    sql = ''
+                      SET client_min_messages = warning;
+                      CREATE EXTENSION IF NOT EXISTS pgcrypto;
+                      INSERT INTO users (email, name, role, workspace_id, email_verified_at)
+                      SELECT :'svc', 'Neo SSO', 'admin', w.id, now()
+                      FROM (SELECT id FROM workspaces ORDER BY created_at LIMIT 1) w
+                      WHERE NOT EXISTS (
+                        SELECT 1 FROM users u WHERE u.email = :'svc' AND u.workspace_id = w.id
                       );
-                  '';
-                }}
-                # After the SQL: on an existing workspace it makes the service account.
-                # Created up front so a space can be shared before anyone signed in.
-                docker exec ${name}-sso python3 /app/sso.py groups
-              '';
-            });
+                      -- pgcrypto only reads $2a$; Docmost's $2b$ hashes are the same bcrypt.
+                      UPDATE users SET password = crypt(p.pw, gen_salt('bf', 12))
+                      FROM (
+                        SELECT id, encode(hmac(lower(email), :'key', 'sha256'), 'hex') AS pw
+                        FROM users WHERE deleted_at IS NULL
+                      ) p
+                      WHERE users.id = p.id
+                        AND (
+                          users.password IS NULL
+                          OR users.password NOT LIKE '$2_$%'
+                          OR overlay(users.password placing '$2a$' from 1 for 4)
+                            <> crypt(p.pw, overlay(users.password placing '$2a$' from 1 for 4))
+                        );
+                    '';
+                  }}
+                  # After the SQL: on an existing workspace it makes the service account.
+                  # Created up front so a space can be shared before anyone signed in.
+                  docker exec ${name}-sso python3 /app/sso.py groups
+                '';
+              });
 
-            # The service account creates the workspace, so it alone would administer
-            # General, and Docmost's space checks ignore the workspace role. A timer
-            # rather than the sign-in bridge: sessions last 5 days, and the bridge has
-            # no database access and cannot see spaces its account is not in. Grants
-            # carry added_by_id = service account, so only those are revoked; a space
-            # role given by hand stays.
-            systemd.services."${name}-space-admins" = mkIf ssoActive {
-              description = "Make Docmost${plugin.label} workspace admins admins of every space";
-              path = [pkgs.docker];
-              serviceConfig.Type = "oneshot";
-              script = ''
-                # Skip only while the database is down or Docmost never migrated it.
-                # Anything else is a real failure, such as an upstream schema change.
-                docker exec ${name}-db pg_isready -q -U docmost -d docmost || exit 0
-                migrated=$(docker exec ${name}-db psql -U docmost -d docmost -tAc "SELECT to_regclass('kysely_migration') IS NOT NULL")
-                [ "$migrated" = t ] || exit 0
-                ${runSql {
-                  marker = "space-admins";
-                  sql = ''
-                    -- The service account is always owner or admin. If it no longer looks
-                    -- like one, role names changed: stop before the DELETE revokes everyone.
-                    DO $$
-                    BEGIN
-                      IF EXISTS (SELECT 1 FROM users WHERE email = '${serviceEmail}')
+              # The service account creates the workspace, so it alone would administer
+              # General, and Docmost's space checks ignore the workspace role. A timer
+              # rather than the sign-in bridge: sessions last 5 days, and the bridge has
+              # no database access and cannot see spaces its account is not in. Grants
+              # carry added_by_id = service account, so only those are revoked; a space
+              # role given by hand stays.
+              systemd.services."${name}-space-admins" = mkIf ssoActive {
+                description = "Make Docmost${plugin.label} workspace admins admins of every space";
+                path = [pkgs.docker];
+                serviceConfig.Type = "oneshot";
+                script = ''
+                  # Skip only while the database is down or Docmost never migrated it.
+                  # Anything else is a real failure, such as an upstream schema change.
+                  docker exec ${name}-db pg_isready -q -U docmost -d docmost || exit 0
+                  migrated=$(docker exec ${name}-db psql -U docmost -d docmost -tAc "SELECT to_regclass('kysely_migration') IS NOT NULL")
+                  [ "$migrated" = t ] || exit 0
+                  ${runSql {
+                    marker = "space-admins";
+                    sql = ''
+                      -- The service account is always owner or admin. If it no longer looks
+                      -- like one, role names changed: stop before the DELETE revokes everyone.
+                      DO $$
+                      BEGIN
+                        IF EXISTS (SELECT 1 FROM users WHERE email = '${serviceEmail}')
+                          AND NOT EXISTS (
+                            SELECT 1 FROM users
+                            WHERE email = '${serviceEmail}' AND role IN ('owner', 'admin')
+                          ) THEN
+                          RAISE EXCEPTION 'service account is not owner or admin: Docmost roles changed?';
+                        END IF;
+                      END $$;
+                      DELETE FROM space_members m
+                      USING users s
+                      WHERE s.email = :'svc'
+                        AND m.added_by_id = s.id
+                        AND m.user_id <> s.id
                         AND NOT EXISTS (
-                          SELECT 1 FROM users
-                          WHERE email = '${serviceEmail}' AND role IN ('owner', 'admin')
-                        ) THEN
-                        RAISE EXCEPTION 'service account is not owner or admin: Docmost roles changed?';
-                      END IF;
-                    END $$;
-                    DELETE FROM space_members m
-                    USING users s
-                    WHERE s.email = :'svc'
-                      AND m.added_by_id = s.id
-                      AND m.user_id <> s.id
-                      AND NOT EXISTS (
-                        SELECT 1 FROM users a
-                        WHERE a.id = m.user_id
-                          AND a.role IN ('owner', 'admin')
-                          AND a.deleted_at IS NULL
-                          AND a.deactivated_at IS NULL
-                      );
-                    INSERT INTO space_members (user_id, space_id, role, added_by_id)
-                    SELECT a.id, sp.id, 'admin', s.id
-                    FROM users s
-                    JOIN users a ON a.workspace_id = s.workspace_id AND a.id <> s.id
-                    JOIN spaces sp ON sp.workspace_id = s.workspace_id
-                    WHERE s.email = :'svc'
-                      AND a.role IN ('owner', 'admin')
-                      AND a.deleted_at IS NULL
-                      AND a.deactivated_at IS NULL
-                      AND sp.deleted_at IS NULL
-                      AND sp.is_personal IS NOT TRUE
-                    ON CONFLICT (space_id, user_id) DO UPDATE
-                    SET role = 'admin', added_by_id = EXCLUDED.added_by_id, updated_at = now()
-                    WHERE space_members.role <> 'admin';
-                  '';
-                }}
-              '';
-            };
-
-            systemd.timers."${name}-space-admins" = mkIf ssoActive {
-              wantedBy = ["timers.target"];
-              timerConfig = {
-                OnCalendar = "minutely";
-                AccuracySec = "10s";
+                          SELECT 1 FROM users a
+                          WHERE a.id = m.user_id
+                            AND a.role IN ('owner', 'admin')
+                            AND a.deleted_at IS NULL
+                            AND a.deactivated_at IS NULL
+                        );
+                      INSERT INTO space_members (user_id, space_id, role, added_by_id)
+                      SELECT a.id, sp.id, 'admin', s.id
+                      FROM users s
+                      JOIN users a ON a.workspace_id = s.workspace_id AND a.id <> s.id
+                      JOIN spaces sp ON sp.workspace_id = s.workspace_id
+                      WHERE s.email = :'svc'
+                        AND a.role IN ('owner', 'admin')
+                        AND a.deleted_at IS NULL
+                        AND a.deactivated_at IS NULL
+                        AND sp.deleted_at IS NULL
+                        AND sp.is_personal IS NOT TRUE
+                      ON CONFLICT (space_id, user_id) DO UPDATE
+                      SET role = 'admin', added_by_id = EXCLUDED.added_by_id, updated_at = now()
+                      WHERE space_members.role <> 'admin';
+                    '';
+                  }}
+                '';
               };
-            };
-          }
-        ]);
+
+              systemd.timers."${name}-space-admins" = mkIf ssoActive {
+                wantedBy = ["timers.target"];
+                timerConfig = {
+                  OnCalendar = "minutely";
+                  AccuracySec = "10s";
+                };
+              };
+            }
+          ]))
+        ];
       };
 }
