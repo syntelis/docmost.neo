@@ -73,7 +73,11 @@
         cd "$(git rev-parse --show-toplevel)"
         file=docmost/pnpm-deps.hash
         old=$(cat "$file")
-        if log=$(nix build .#pnpm-deps --no-link -L 2>&1); then
+        # --rebuild always fetches and compares. Without it a stale hash whose
+        # store path is still here from an earlier build looks correct, and only
+        # a host with a cold store finds it out (card #189: the hash of pnpm 11
+        # stayed when the build moved to pnpm 12).
+        if log=$(nix build --rebuild .#pnpm-deps --no-link -L 2>&1); then
           echo "pnpm dependencies unchanged ($old)."
           exit 0
         fi
