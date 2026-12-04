@@ -1,7 +1,7 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Damian Moser <damian.d.moser@gmail.com>
 Date: Mon, 30 Nov 2026 11:08:17 +0100
-Subject: [PATCH 3/5] Settings: hide Members and Groups from members
+Subject: [PATCH 3/7] Settings: hide Members and Groups from members
 
 ---
  .../src/components/settings/settings-sidebar.tsx  | 15 +++++++++++++--
