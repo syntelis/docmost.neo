@@ -141,9 +141,9 @@
                 ];
               }
               // lib.neo.mkContainerDefinitions {
-                # Built from Docmost's AGPL source (default.nix) and loaded by
-                # Neo in this container's preStart (neo.core.images).
-                ${name} = config.neo.core.images.${plugin.name "docmost-agpl"}.ref;
+                # Built from Docmost's AGPL source (default.nix,
+                # neo.core.containerImages): a unit, no image setting.
+                ${name} = null;
                 "${name}-db" = "postgres:18";
                 "${name}-redis" = "redis:8-alpine";
                 # Tinyauth sign-in bridge (sso.py); only run while sso is active.

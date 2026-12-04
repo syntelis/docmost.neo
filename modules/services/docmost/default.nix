@@ -1,7 +1,7 @@
 # A Docmost of its own for a copy of this plugin with a prefix (<prefix>-docmost):
 # app + Postgres + Redis, the tinyauth sign-in bridge, the MCP server and the
 # space admin sync, running the image built from Docmost's AGPL source
-# (../../docmost/package.nix, declared in neo.core.images and loaded by Neo).
+# (../../docmost/package.nix, set in neo.core.containerImages and loaded by Neo).
 #
 # Copied from Neo's built-in Docmost (nix/services/docmost of the Neo revision
 # in flake.lock, MIT licensed, see NOTICE) with every name through plugin.name;
@@ -30,8 +30,9 @@
       name = plugin.name "docmost";
       cfg = config.neo.services.${name};
       # The image built from Docmost's AGPL source, loaded by Neo
-      # (neo.core.images): in this container's preStart and already during a
-      # switch, before the running Docmost stops. No loader unit of our own.
+      # (neo.core.containerImages): in this container's preStart and already
+      # during a switch, before the running Docmost stops. No loader unit of our
+      # own. Its name is the Docker repository: <prefix>-docmost-agpl, one per copy.
       imageName = plugin.name "docmost-agpl";
       build = import ../../../docmost/package.nix {
         inherit pkgs;
@@ -79,17 +80,14 @@
     in
       optionalAttrs (plugin.prefix != "") {
         config = mkMerge [
-          # Outside mkIf: the container option reads the ref also while the
-          # service is off. An image no container runs is never built or copied.
-          {
-            neo.core.images.${imageName}.image = build.mkImage {
-              inherit nix2container;
-              name = imageName;
-            };
-          }
-
           (mkIf cfg.enabled (mkMerge [
             {
+              # Neo sets the container's image from this (no image below).
+              neo.core.containerImages.${name} = build.mkImage {
+                inherit nix2container;
+                name = imageName;
+              };
+
               # Uptime check: a path the app answers itself without a login (auth.publicPaths).
               neo.monitoring.apps.${name}.uptimePath = "/api/health";
             }
@@ -129,7 +127,6 @@
 
               virtualisation.oci-containers.containers = {
                 ${name} = {
-                  image = cfg.containers.${name};
                   environment =
                     {
                       APP_URL = lib.neo.publicUrl config cfg;

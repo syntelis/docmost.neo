@@ -8,7 +8,6 @@
     ...
   }: let
     name = plugin.name "docmost";
-    image = "${plugin.name "docmost-agpl"}-image";
   in
     lib.optionalAttrs (plugin.prefix != "") {
       config.neo.services.${name}.skill.conf = lib.neo.mkServiceSkill {
@@ -23,7 +22,7 @@
 
           ## Architecture notes
           - This is a second Docmost, separate from Neo's own `docmost` service: its own containers, database, appdata (`${config.neo.core.volumes.appdata}/${name}`), subdomain and settings (`services.${name}`)
-          - The app image is built with Nix from Docmost's AGPL source (enterprise code removed, plugin patches applied) and loaded by `${image}` before `docker-${name}`; Neo's image updater cannot pull it and leaves it alone. A new Docmost version comes with a new commit of the plugin
+          - The app image is built with Nix from Docmost's AGPL source (enterprise code removed, plugin patches applied) and loaded by Neo when `docker-${name}` starts (image `${plugin.name "docmost-agpl"}`); Neo's image updater leaves it alone. A new Docmost version comes with a new commit of the plugin
           - Containers: `${name}` (app), `${name}-db` (Postgres 18), `${name}-redis` (Redis 8 AOF)
           - Public URL must match `APP_URL` (Neo sets `https://<subdomain>.<domain>`)
           - `/api/health` is on publicPaths (tinyauth bypass) for probes

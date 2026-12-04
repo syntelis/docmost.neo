@@ -68,7 +68,7 @@ That copy must follow Neo's changes to its Docmost. The `/update` skill compares
 
 Docmost is compiled by Nix ([`docmost/package.nix`](docmost/package.nix)) as part of the system, so it happens when the system is built (`neo update` / `neo build`), not when it is activated. A build that fails stops the update before anything changes. The build needs a few GB of RAM and some minutes the first time; the npm packages are fetched by a fixed-output derivation pinned in [`docmost/pnpm-deps.hash`](docmost/pnpm-deps.hash).
 
-The image is declared in `neo.core.images`, so Neo loads the finished image into Docker as `docmost-agpl:<nix hash>`, which the Docmost container runs: in the container's preStart (under one lock per image) and already during a switch, while the running Docmost still answers. Afterwards it removes the older tags. There is no loader unit; the one this plugin had could miss a new image during a switch. Switching an existing Docmost to this build keeps all data: the database migrations are the same.
+The image is set on the Docmost container in `neo.core.containerImages`, so Neo loads the finished image into Docker as `docmost-agpl:<nix hash>`, which the Docmost container runs: in the container's preStart (under one lock per image) and already during a switch, while the running Docmost still answers. Afterwards it removes the older tags. There is no loader unit; the one this plugin had could miss a new image during a switch. Switching an existing Docmost to this build keeps all data: the database migrations are the same.
 
 Neo's image updater leaves `docmost-agpl:<nix hash>` out of its pulls. New Docmost versions come with new commits of this plugin instead (next sections).
 
@@ -130,7 +130,7 @@ Running the tests against the official image (`python3 tests/members.py docmost/
 | Path | Role |
 |------|------|
 | `docmost/source.nix` | Upstream release → enterprise code removed → stand-ins → patches → version stamp |
-| `docmost/package.nix` | Docmost built with Nix, and the OCI image (nix2container, declared in `neo.core.images`) |
+| `docmost/package.nix` | Docmost built with Nix, and the OCI image (nix2container, set in `neo.core.containerImages`) |
 | `docmost/syntelis-version` | Our version (the part after `+syntelis.`) |
 | `docmost/pnpm-deps.hash` | Hash of the npm packages in `pnpm-lock.yaml` |
 | `docmost/patches/` | Our changes to Docmost, applied in order |

@@ -1,7 +1,7 @@
 # checks.<system>.copies: Neo with this plugin twice, once without a prefix
 # (Neo's own Docmost, running the AGPL image) and once with the prefix "dev"
 # (dev-docmost, a Docmost of its own), with single sign-on and MCP on. It also
-# checks that Neo loads both images (neo.core.images, no loader unit).
+# checks that Neo loads both images (neo.core.containerImages, no loader unit).
 #
 # neo-plugin-instances cannot cover dev-docmost: it only switches on the
 # services the copy without a prefix has. This check evaluates the whole system
@@ -78,21 +78,24 @@
         what = "a loader unit is left: ${toString (lib.filter (lib.hasSuffix "-image") units)}";
       }
       {
-        ok = system.neo.core.images ? docmost-agpl && system.neo.core.images ? dev-docmost-agpl;
-        what = "neo.core.images has ${toString (lib.attrNames system.neo.core.images)}, not docmost-agpl and dev-docmost-agpl";
+        ok =
+          lib.attrNames system.neo.core.containerImages
+          == ["dev-docmost" "docmost"]
+          && system.neo.core.containerImages.docmost.imageName == "docmost-agpl"
+          && system.neo.core.containerImages.dev-docmost.imageName == "dev-docmost-agpl";
+        what = "neo.core.containerImages has ${toString (lib.mapAttrsToList (c: i: "${c}=${i.imageName}") system.neo.core.containerImages)}, not docmost=docmost-agpl and dev-docmost=dev-docmost-agpl";
       }
       {
-        ok = lib.all (c: lib.hasInfix "neo-image-load start ${c.image'}" system.systemd.services."docker-${c.name}".preStart) [
-          {
-            name = "docmost";
-            image' = "docmost-agpl";
-          }
-          {
-            name = "dev-docmost";
-            image' = "dev-docmost-agpl";
-          }
-        ];
+        ok = lib.all (c: images.${c} == "${system.neo.core.containerImages.${c}.imageName}:${system.neo.core.containerImages.${c}.imageTag}") ["docmost" "dev-docmost"];
+        what = "a Docmost container does not run the tag of its image";
+      }
+      {
+        ok = lib.all (c: lib.hasInfix "/bin/neo-image-load ${lib.replaceStrings [":"] [" "] images.${c}} " system.systemd.services."docker-${c}".preStart) ["docmost" "dev-docmost"];
         what = "a Docmost container does not load its image in its preStart";
+      }
+      {
+        ok = !(system.neo.services.dev-docmost.containers ? dev-docmost);
+        what = "dev-docmost has an image setting for its Nix-built container";
       }
       {
         ok = lib.all (c: system.virtualisation.oci-containers.containers.${c}.pull == "never") ["docmost" "dev-docmost"];
